@@ -1,0 +1,11 @@
+Flask
+Flask-SQLAlchemy
+Flask-JWT-Extended
+python-dotenv
+psycopg[binary]
+cryptography
+pandas
+numpy
+scikit-learn
+xgboost
+pytest
