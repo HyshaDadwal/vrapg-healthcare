@@ -1,0 +1,4 @@
+model,best_cv_roc_auc,best_parameters
+SVM,0.8455246400885935,"{'model__gamma': 0.01, 'model__class_weight': None, 'model__C': 2}"
+Logistic Regression,0.8449944629014396,"{'model__solver': 'lbfgs', 'model__class_weight': 'balanced', 'model__C': 0.1}"
+Random Forest,0.8396940753045403,"{'model__n_estimators': 600, 'model__min_samples_split': 5, 'model__min_samples_leaf': 4, 'model__max_features': 'sqrt', 'model__max_depth': 5, 'model__class_weight': None}"
