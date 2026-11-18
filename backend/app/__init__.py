@@ -47,6 +47,7 @@ def create_app():
     from app.records.routes import records_bp
     from app.admission.routes import admission_bp
     from app.predictions.routes import predictions_bp
+    from app.predictions.models import PredictionAudit
 
     @app.cli.command("create-patient-account")
     @click.option("--patient-id", required=True, type=int)
