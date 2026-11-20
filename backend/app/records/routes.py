@@ -9,6 +9,15 @@ from app import db
 from app.auth.decorators import roles_required
 from app.patients.models import Patient
 from app.records.models import ClinicalRecord
+
+from app.blockchain.models import BlockchainAnchor
+from app.blockchain.service import (
+    register_patient,
+    anchor_record,
+    get_blockchain_record,
+    verify_blockchain_record
+)
+
 from app.records.integrity import (
     calculate_record_hash,
     build_integrity_payload
@@ -105,17 +114,78 @@ def create_record():
 
     try:
         db.session.add(record)
-        db.session.commit()
+        db.session.flush()
 
-        return jsonify({
-            "message": "Clinical record registered successfully",
-            "record": record.to_dict()
-        }), 201
+        anchor = BlockchainAnchor(
+            clinical_record_id=record.id,
+            fabric_record_id=f"VRAPG-REC-{record.id}",
+            fabric_patient_id=patient.patient_code,
+            record_hash=record_hash,
+            status="pending",
+            attempt_count=0
+        )
+
+        db.session.add(anchor)
+        db.session.commit()
 
     except Exception:
         db.session.rollback()
-        return jsonify({"error": "Unable to register clinical record"}), 500
+        return jsonify({
+            "error": "Unable to register clinical record"
+        }), 500
 
+    # Never send non-synthetic patient identifiers to Fabric.
+    if patient.source != "synthetic":
+        anchor.status = "skipped"
+        anchor.last_error = (
+            "Fabric anchoring skipped: patient is not synthetic"
+        )
+        db.session.commit()
+
+    else:
+        try:
+            anchor.attempt_count += 1
+            db.session.commit()
+
+            register_patient(patient.patient_code)
+
+            gateway_result = anchor_record(
+                record_id=anchor.fabric_record_id,
+                patient_id=patient.patient_code,
+                record_hash=record_hash,
+                record_type=record.record_type
+            )
+
+            fabric_record = gateway_result.get("record", {})
+
+            anchor.status = "anchored"
+            anchor.transaction_id = fabric_record.get("transactionId")
+
+            created_at = fabric_record.get("createdAt")
+
+            if created_at:
+                anchor.anchored_at = datetime.fromisoformat(
+                    created_at.replace("Z", "+00:00")
+                )
+            else:
+                anchor.anchored_at = datetime.now(timezone.utc)
+
+            anchor.last_error = None
+            db.session.commit()
+
+        except Exception as error:
+            db.session.rollback()
+
+            anchor = db.session.get(BlockchainAnchor, anchor.id)
+            anchor.status = "failed"
+            anchor.last_error = str(error)[:1000]
+            db.session.commit()
+
+    return jsonify({
+        "message": "Clinical record registered successfully",
+        "record": record.to_dict(),
+        "blockchain": anchor.to_dict()
+    }), 201
 
 @records_bp.route("/<int:record_id>", methods=["GET"])
 @roles_required("researcher", "admin")
@@ -162,4 +232,137 @@ def verify_record(record_id):
         "integrity_result": "PASS" if is_valid else "FAIL",
         "stored_hash": record.record_hash,
         "calculated_hash": calculated_hash
+    }), 200
+
+@records_bp.route("/<int:record_id>/blockchain", methods=["GET"])
+@roles_required("researcher", "admin")
+def get_record_blockchain(record_id):
+    record = db.session.get(ClinicalRecord, record_id)
+
+    if not record:
+        return jsonify({"error": "Clinical record not found"}), 404
+
+    anchor = BlockchainAnchor.query.filter_by(
+        clinical_record_id=record.id
+    ).first()
+
+    if not anchor:
+        return jsonify({
+            "record_id": record.id,
+            "blockchain_status": "not_registered",
+            "message": "No blockchain anchor exists for this record"
+        }), 404
+
+    response = {
+        "record_id": record.id,
+        "blockchain": anchor.to_dict()
+    }
+
+    if anchor.status == "anchored":
+        try:
+            response["fabric_record"] = get_blockchain_record(
+                anchor.fabric_record_id
+            )
+        except Exception:
+            response["fabric_record_error"] = (
+                "Unable to retrieve record from Fabric"
+            )
+
+    return jsonify(response), 200
+
+
+@records_bp.route(
+    "/<int:record_id>/blockchain/verify",
+    methods=["POST"]
+)
+@roles_required("researcher", "admin")
+def verify_record_blockchain(record_id):
+    record = db.session.get(ClinicalRecord, record_id)
+
+    if not record:
+        return jsonify({"error": "Clinical record not found"}), 404
+
+    anchor = BlockchainAnchor.query.filter_by(
+        clinical_record_id=record.id
+    ).first()
+
+    if not anchor:
+        return jsonify({
+            "error": "Blockchain anchor not found"
+        }), 404
+
+    if anchor.status != "anchored":
+        return jsonify({
+            "record_id": record.id,
+            "blockchain_status": anchor.status,
+            "verification_status": "not_verified",
+            "message": "Record does not have a confirmed Fabric anchor"
+        }), 409
+
+    integrity_payload = build_integrity_payload(
+        patient_id=record.patient_id,
+        record_type=record.record_type,
+        source=record.source,
+        source_reference=record.source_reference,
+        recorded_at=(
+            record.recorded_at.astimezone(timezone.utc).isoformat()
+            if record.recorded_at else None
+        ),
+        record_data=record.record_data,
+        created_by_user_id=record.created_by_user_id
+    )
+
+    calculated_hash = calculate_record_hash(integrity_payload)
+
+    local_integrity_valid = hmac.compare_digest(
+        record.record_hash,
+        calculated_hash
+    )
+
+    anchor_hash_matches = hmac.compare_digest(
+        anchor.record_hash,
+        calculated_hash
+    )
+
+    try:
+        fabric_result = verify_blockchain_record(
+            anchor.fabric_record_id,
+            calculated_hash
+        )
+    except Exception:
+        return jsonify({
+            "record_id": record.id,
+            "integrity_status": (
+                "valid" if local_integrity_valid else "tampered"
+            ),
+            "fabric_verification": "unavailable",
+            "verification_status": "incomplete",
+            "message": "Unable to complete Fabric verification"
+        }), 502
+
+    fabric_valid = fabric_result.get("valid") is True
+
+    overall_valid = (
+        local_integrity_valid
+        and anchor_hash_matches
+        and fabric_valid
+    )
+
+    return jsonify({
+        "record_id": record.id,
+        "fabric_record_id": anchor.fabric_record_id,
+        "integrity_status": (
+            "valid" if local_integrity_valid else "tampered"
+        ),
+        "anchor_hash_matches": anchor_hash_matches,
+        "fabric_verification": (
+            "valid" if fabric_valid else "invalid"
+        ),
+        "verification_status": (
+            "verified" if overall_valid else "failed"
+        ),
+        "stored_database_hash": record.record_hash,
+        "calculated_hash": calculated_hash,
+        "fabric_stored_hash": fabric_result.get("storedHash"),
+        "fabric_transaction_id": fabric_result.get("transactionId")
     }), 200

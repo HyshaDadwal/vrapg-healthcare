@@ -48,6 +48,7 @@ def create_app():
     from app.admission.routes import admission_bp
     from app.predictions.routes import predictions_bp
     from app.predictions.models import PredictionAudit
+    from app.blockchain.models import BlockchainAnchor
 
     @app.cli.command("create-patient-account")
     @click.option("--patient-id", required=True, type=int)
