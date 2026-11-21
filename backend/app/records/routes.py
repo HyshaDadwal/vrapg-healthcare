@@ -143,6 +143,8 @@ def create_record():
         db.session.commit()
 
     else:
+        anchor_id = anchor.id
+
         try:
             anchor.attempt_count += 1
             db.session.commit()
@@ -156,7 +158,33 @@ def create_record():
                 record_type=record.record_type
             )
 
-            fabric_record = gateway_result.get("record", {})
+            if not isinstance(gateway_result, dict):
+                raise RuntimeError(
+                    "Fabric Gateway returned an invalid response"
+                )
+
+            fabric_record = gateway_result.get("record")
+            verification = gateway_result.get("verification")
+
+            if (
+                gateway_result.get("status") != "anchored"
+                or not isinstance(fabric_record, dict)
+                or not isinstance(verification, dict)
+                or verification.get("valid") is not True
+            ):
+                raise RuntimeError(
+                    "Fabric anchoring confirmation was incomplete"
+                )
+
+            if (
+                fabric_record.get("recordId") != anchor.fabric_record_id
+                or fabric_record.get("patientId") != patient.patient_code
+                or fabric_record.get("recordHash") != record_hash
+                or fabric_record.get("recordType") != record.record_type
+            ):
+                raise RuntimeError(
+                    "Fabric record does not match the expected record"
+                )
 
             anchor.status = "anchored"
             anchor.transaction_id = fabric_record.get("transactionId")
@@ -176,10 +204,12 @@ def create_record():
         except Exception as error:
             db.session.rollback()
 
-            anchor = db.session.get(BlockchainAnchor, anchor.id)
-            anchor.status = "failed"
-            anchor.last_error = str(error)[:1000]
-            db.session.commit()
+            anchor = db.session.get(BlockchainAnchor, anchor_id)
+
+            if anchor:
+                anchor.status = "failed"
+                anchor.last_error = str(error)[:1000]
+                db.session.commit()
 
     return jsonify({
         "message": "Clinical record registered successfully",
@@ -365,4 +395,189 @@ def verify_record_blockchain(record_id):
         "calculated_hash": calculated_hash,
         "fabric_stored_hash": fabric_result.get("storedHash"),
         "fabric_transaction_id": fabric_result.get("transactionId")
+    }), 200
+
+
+@records_bp.route(
+    "/<int:record_id>/blockchain/retry",
+    methods=["POST"]
+)
+@roles_required("researcher", "admin")
+def retry_record_blockchain(record_id):
+    record = db.session.get(ClinicalRecord, record_id)
+
+    if not record:
+        return jsonify({"error": "Clinical record not found"}), 404
+
+    anchor = (
+        BlockchainAnchor.query
+        .filter_by(clinical_record_id=record.id)
+        .with_for_update()
+        .first()
+    )
+
+    if not anchor:
+        return jsonify({
+            "error": "Blockchain anchor not found"
+        }), 404
+
+    if anchor.status not in ("pending", "failed"):
+        return jsonify({
+            "error": "Blockchain retry is not allowed",
+            "blockchain_status": anchor.status,
+            "message": (
+                "Only pending or failed anchors can be retried"
+            )
+        }), 409
+
+    patient = db.session.get(Patient, record.patient_id)
+
+    if not patient or not patient.is_active:
+        return jsonify({
+            "error": "Active patient not found"
+        }), 404
+
+    if (
+        record.source != "synthetic"
+        or patient.source != "synthetic"
+    ):
+        return jsonify({
+            "error": "Only synthetic patient records can be anchored"
+        }), 403
+
+    if anchor.fabric_patient_id != patient.patient_code:
+        return jsonify({
+            "error": "Blockchain patient identifier mismatch"
+        }), 409
+
+    if anchor.fabric_record_id != f"VRAPG-REC-{record.id}":
+        return jsonify({
+            "error": "Blockchain record identifier mismatch"
+        }), 409
+
+    integrity_payload = build_integrity_payload(
+        patient_id=record.patient_id,
+        record_type=record.record_type,
+        source=record.source,
+        source_reference=record.source_reference,
+        recorded_at=(
+            record.recorded_at.astimezone(timezone.utc).isoformat()
+            if record.recorded_at else None
+        ),
+        record_data=record.record_data,
+        created_by_user_id=record.created_by_user_id
+    )
+
+    calculated_hash = calculate_record_hash(integrity_payload)
+
+    local_hash_valid = hmac.compare_digest(
+        record.record_hash,
+        calculated_hash
+    )
+
+    anchor_hash_valid = hmac.compare_digest(
+        anchor.record_hash,
+        calculated_hash
+    )
+
+    if not local_hash_valid or not anchor_hash_valid:
+        return jsonify({
+            "error": "Record integrity verification failed",
+            "integrity_status": "tampered",
+            "blockchain_retry": "rejected"
+        }), 409
+
+    # Claim the retry before making external network requests.
+    anchor.status = "retrying"
+    anchor.attempt_count += 1
+    anchor.last_error = None
+
+    try:
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        return jsonify({
+            "error": "Unable to claim blockchain retry"
+        }), 500
+
+    anchor_id = anchor.id
+
+    try:
+        register_patient(patient.patient_code)
+
+        gateway_result = anchor_record(
+            record_id=anchor.fabric_record_id,
+            patient_id=patient.patient_code,
+            record_hash=calculated_hash,
+            record_type=record.record_type
+        )
+
+        if not isinstance(gateway_result, dict):
+            raise RuntimeError(
+                "Fabric Gateway returned an invalid response"
+            )
+
+        fabric_record = gateway_result.get("record")
+        verification = gateway_result.get("verification")
+
+        if (
+            gateway_result.get("status") != "anchored"
+            or not isinstance(fabric_record, dict)
+            or not isinstance(verification, dict)
+            or verification.get("valid") is not True
+        ):
+            raise RuntimeError(
+                "Fabric anchoring confirmation was incomplete"
+            )
+
+        if (
+            fabric_record.get("recordId") != anchor.fabric_record_id
+            or fabric_record.get("patientId") != patient.patient_code
+            or fabric_record.get("recordHash") != calculated_hash
+            or fabric_record.get("recordType") != record.record_type
+        ):
+            raise RuntimeError(
+                "Fabric record does not match the expected record"
+            )
+
+        anchor.status = "anchored"
+        anchor.transaction_id = fabric_record.get("transactionId")
+
+        created_at = fabric_record.get("createdAt")
+
+        if created_at:
+            try:
+                anchor.anchored_at = datetime.fromisoformat(
+                    created_at.replace("Z", "+00:00")
+                )
+            except (ValueError, TypeError, AttributeError):
+                anchor.anchored_at = datetime.now(timezone.utc)
+        else:
+            anchor.anchored_at = datetime.now(timezone.utc)
+
+        anchor.last_error = None
+        db.session.commit()
+
+    except Exception as error:
+        db.session.rollback()
+
+        anchor = db.session.get(BlockchainAnchor, anchor_id)
+
+        if anchor:
+            anchor.status = "failed"
+            anchor.last_error = str(error)[:1000]
+            db.session.commit()
+
+        return jsonify({
+            "error": "Unable to complete Fabric anchoring",
+            "message": (
+                "The retry failed. You may inspect the blockchain "
+                "status and retry again."
+            )
+        }), 502
+
+    return jsonify({
+        "message": "Blockchain anchoring completed successfully",
+        "record_id": record.id,
+        "blockchain": anchor.to_dict()
     }), 200
