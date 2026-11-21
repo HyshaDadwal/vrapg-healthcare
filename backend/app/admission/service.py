@@ -75,7 +75,16 @@ def check_consent(patient_id, researcher_id):
             "reason": "Consent is not active or has been revoked.",
         }
 
-    if consent.expires_at <= now:
+    expires_at = consent.expires_at
+
+    # SQLite may return timezone-aware columns as naive datetimes.
+    # Treat naive values as UTC, matching the application's storage convention.
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    else:
+        expires_at = expires_at.astimezone(timezone.utc)
+
+    if expires_at <= now:
         return {
             "status": "FAIL",
             "reason": "Consent has expired.",
