@@ -87,7 +87,6 @@ class BlockchainAnchor(db.Model):
                 if self.anchored_at else None
             ),
             "attempt_count": self.attempt_count,
-            "last_error": self.last_error,
             "created_at": self.created_at.isoformat(),
             "updated_at": self.updated_at.isoformat()
         }
