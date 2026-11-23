@@ -70,7 +70,6 @@ class ClinicalRecord(db.Model):
                 self.recorded_at.isoformat()
                 if self.recorded_at else None
             ),
-            "record_data": self.record_data,
             "record_hash": self.record_hash,
             "created_by_user_id": self.created_by_user_id,
             "created_at": self.created_at.isoformat()

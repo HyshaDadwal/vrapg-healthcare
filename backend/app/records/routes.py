@@ -9,6 +9,7 @@ from app import db
 from app.auth.decorators import roles_required
 from app.patients.models import Patient
 from app.records.models import ClinicalRecord
+from app.records.encryption import encrypt_record_data, decrypt_record_data
 
 from app.blockchain.models import BlockchainAnchor
 from app.blockchain.service import (
@@ -115,6 +116,13 @@ def create_record():
     try:
         db.session.add(record)
         db.session.flush()
+
+        record.record_data = encrypt_record_data(
+            record_data=record_data,
+            record_id=record.id,
+            patient_id=record.patient_id,
+            record_type=record.record_type,
+        )
 
         anchor = BlockchainAnchor(
             clinical_record_id=record.id,
@@ -236,6 +244,21 @@ def verify_record(record_id):
     if not record:
         return jsonify({"error": "Clinical record not found"}), 404
 
+    try:
+        record_data = decrypt_record_data(
+            envelope=record.record_data,
+            record_id=record.id,
+            patient_id=record.patient_id,
+            record_type=record.record_type,
+        )
+    except (ValueError, RuntimeError):
+        return jsonify({
+            "record_id": record.id,
+            "integrity_status": "unavailable",
+            "integrity_result": "FAIL",
+            "message": "Clinical data authentication failed."
+        }), 409
+
     integrity_payload = build_integrity_payload(
         patient_id=record.patient_id,
         record_type=record.record_type,
@@ -245,7 +268,7 @@ def verify_record(record_id):
             record.recorded_at.astimezone(timezone.utc).isoformat()
             if record.recorded_at else None
         ),
-        record_data=record.record_data,
+        record_data=record_data,
         created_by_user_id=record.created_by_user_id
     )
 
@@ -329,6 +352,22 @@ def verify_record_blockchain(record_id):
             "message": "Record does not have a confirmed Fabric anchor"
         }), 409
 
+    try:
+        record_data = decrypt_record_data(
+            envelope=record.record_data,
+            record_id=record.id,
+            patient_id=record.patient_id,
+            record_type=record.record_type,
+        )
+    except (ValueError, RuntimeError):
+        return jsonify({
+            "record_id": record.id,
+            "integrity_status": "unavailable",
+            "fabric_verification": "not_performed",
+            "verification_status": "failed",
+            "message": "Clinical data authentication failed."
+        }), 409
+
     integrity_payload = build_integrity_payload(
         patient_id=record.patient_id,
         record_type=record.record_type,
@@ -338,7 +377,7 @@ def verify_record_blockchain(record_id):
             record.recorded_at.astimezone(timezone.utc).isoformat()
             if record.recorded_at else None
         ),
-        record_data=record.record_data,
+        record_data=record_data,
         created_by_user_id=record.created_by_user_id
     )
 
@@ -455,6 +494,21 @@ def retry_record_blockchain(record_id):
             "error": "Blockchain record identifier mismatch"
         }), 409
 
+    try:
+        record_data = decrypt_record_data(
+            envelope=record.record_data,
+            record_id=record.id,
+            patient_id=record.patient_id,
+            record_type=record.record_type,
+        )
+    except (ValueError, RuntimeError):
+        return jsonify({
+            "record_id": record.id,
+            "integrity_status": "unavailable",
+            "blockchain_retry": "rejected",
+            "message": "Clinical data authentication failed."
+        }), 409
+
     integrity_payload = build_integrity_payload(
         patient_id=record.patient_id,
         record_type=record.record_type,
@@ -464,7 +518,7 @@ def retry_record_blockchain(record_id):
             record.recorded_at.astimezone(timezone.utc).isoformat()
             if record.recorded_at else None
         ),
-        record_data=record.record_data,
+        record_data=record_data,
         created_by_user_id=record.created_by_user_id
     )
 

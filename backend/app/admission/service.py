@@ -8,6 +8,7 @@ from app.auth.models import User
 from app.consents.models import Consent
 from app.patients.models import Patient
 from app.records.models import ClinicalRecord
+from app.records.encryption import decrypt_record_data
 from app.records.integrity import (
     calculate_record_hash,
     build_integrity_payload,
@@ -122,7 +123,7 @@ def check_provenance(record, patient):
     }
 
 
-def check_integrity(record):
+def check_integrity(record, record_data):
     recorded_at_utc = (
         record.recorded_at.astimezone(timezone.utc).isoformat()
         if record.recorded_at else None
@@ -134,7 +135,7 @@ def check_integrity(record):
         source=record.source,
         source_reference=record.source_reference,
         recorded_at=recorded_at_utc,
-        record_data=record.record_data,
+        record_data=record_data,
         created_by_user_id=record.created_by_user_id,
     )
 
@@ -152,9 +153,7 @@ def check_integrity(record):
         "calculated_hash": calculated_hash,
     }
 
-
-def check_clinical_input(record):
-    data = record.record_data
+def check_clinical_input(data):
 
     if not isinstance(data, dict):
         return {
@@ -252,23 +251,66 @@ def evaluate_record_admission(record_id, requester_id):
         },
         "consent": check_consent(record.patient_id, requester.id),
         "provenance": check_provenance(record, patient),
-        "integrity": check_integrity(record),
-        "clinical_input": check_clinical_input(record),
+        "integrity": {
+            "status": "NOT_EVALUATED",
+            "reason": "Integrity verification has not been performed.",
+        },
+        "clinical_input": {
+            "status": "NOT_EVALUATED",
+            "reason": "Clinical validation has not been performed.",
+        },
     }
 
-    governance_statuses = [
+    # Governance checks must pass before encrypted clinical data is accessed.
+    preliminary_statuses = [
         checks["authorization"]["status"],
         checks["consent"]["status"],
         checks["provenance"]["status"],
-        checks["integrity"]["status"],
     ]
 
-    if "FAIL" in governance_statuses:
+    if "FAIL" in preliminary_statuses:
         governance_result = "FAIL"
-    elif "REVIEW" in governance_statuses:
+    elif "REVIEW" in preliminary_statuses:
         governance_result = "REVIEW"
     else:
         governance_result = "PASS"
+
+    if governance_result == "PASS":
+        try:
+            record_data = decrypt_record_data(
+                envelope=record.record_data,
+                record_id=record.id,
+                patient_id=record.patient_id,
+                record_type=record.record_type,
+            )
+        except (ValueError, RuntimeError):
+            checks["integrity"] = {
+                "status": "FAIL",
+                "reason": (
+                    "Encrypted clinical data could not be authenticated "
+                    "or decrypted."
+                ),
+            }
+            governance_result = "FAIL"
+        else:
+            checks["integrity"] = check_integrity(record, record_data)
+
+            if checks["integrity"]["status"] == "PASS":
+                checks["clinical_input"] = check_clinical_input(record_data)
+
+            governance_statuses = [
+                checks["authorization"]["status"],
+                checks["consent"]["status"],
+                checks["provenance"]["status"],
+                checks["integrity"]["status"],
+            ]
+
+            if "FAIL" in governance_statuses:
+                governance_result = "FAIL"
+            elif "REVIEW" in governance_statuses:
+                governance_result = "REVIEW"
+            else:
+                governance_result = "PASS"
 
     clinical_result = checks["clinical_input"]["status"]
 

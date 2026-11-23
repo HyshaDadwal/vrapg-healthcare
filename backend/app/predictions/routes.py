@@ -7,6 +7,7 @@ from app.auth.decorators import roles_required
 from app.auth.models import User
 from app.admission.service import evaluate_record_admission
 from app.records.models import ClinicalRecord
+from app.records.encryption import decrypt_record_data
 from app.predictions.models import PredictionAudit
 from app.predictions.service import predict_record_data
 
@@ -140,9 +141,14 @@ def predict_clinical_record(record_id):
 
         else:
             try:
-                prediction_result = predict_record_data(
-                    record.record_data
+                record_data = decrypt_record_data(
+                    envelope=record.record_data,
+                    record_id=record.id,
+                    patient_id=record.patient_id,
+                    record_type=record.record_type,
                 )
+
+                prediction_result = predict_record_data(record_data)
 
                 prediction_executed = True
 

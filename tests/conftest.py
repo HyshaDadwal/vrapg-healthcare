@@ -1,3 +1,5 @@
+import base64
+
 import pytest
 
 
@@ -7,6 +9,10 @@ def app(monkeypatch):
     monkeypatch.setenv("SECRET_KEY", "test-only-flask-secret-key-at-least-32-bytes-long")
     monkeypatch.setenv("JWT_SECRET_KEY", "test-only-jwt-secret-key-at-least-32-bytes-long")
     monkeypatch.setenv("DATABASE_URL", "sqlite:///:memory:")
+    monkeypatch.setenv(
+        "CLINICAL_DATA_ENCRYPTION_KEY",
+        base64.b64encode(bytes(range(32))).decode("ascii"),
+    )
 
     from app import create_app, db
 
@@ -63,6 +69,7 @@ def valid_record(app, test_users):
     from app.patients.models import Patient
     from app.consents.models import Consent
     from app.records.models import ClinicalRecord
+    from app.records.encryption import encrypt_record_data
     from app.records.integrity import (
         build_integrity_payload,
         calculate_record_hash,
@@ -124,6 +131,15 @@ def valid_record(app, test_users):
     )
 
     db.session.add_all([consent, record])
+    db.session.flush()
+
+    record.record_data = encrypt_record_data(
+        record_data=record_data,
+        record_id=record.id,
+        patient_id=patient.id,
+        record_type=record.record_type,
+    )
+
     db.session.commit()
 
     return {

@@ -1,6 +1,10 @@
 from unittest.mock import patch
 
 from app.predictions.models import PredictionAudit
+from app.records.encryption import (
+    decrypt_record_data,
+    encrypt_record_data,
+)
 
 
 def test_admitted_record_runs_prediction_and_saves_audit(
@@ -65,7 +69,14 @@ def test_review_record_does_not_run_prediction(
     )
 
     record = valid_record["record"]
-    record.record_data = {**record.record_data, "Glucose": 0}
+
+    record_data = decrypt_record_data(
+        envelope=record.record_data,
+        record_id=record.id,
+        patient_id=record.patient_id,
+        record_type=record.record_type,
+    )
+    record_data["Glucose"] = 0
 
     payload = build_integrity_payload(
         patient_id=record.patient_id,
@@ -73,10 +84,17 @@ def test_review_record_does_not_run_prediction(
         source=record.source,
         source_reference=record.source_reference,
         recorded_at=record.recorded_at.isoformat() if record.recorded_at else None,
-        record_data=record.record_data,
+        record_data=record_data,
         created_by_user_id=record.created_by_user_id,
     )
     record.record_hash = calculate_record_hash(payload)
+
+    record.record_data = encrypt_record_data(
+        record_data=record_data,
+        record_id=record.id,
+        patient_id=record.patient_id,
+        record_type=record.record_type,
+    )
 
     from app import db
     db.session.commit()
