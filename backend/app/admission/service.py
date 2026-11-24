@@ -132,16 +132,27 @@ def check_integrity(record, record_data):
     )
 
     calculated_hash = calculate_record_hash(payload)
-    valid = hmac.compare_digest(record.record_hash, calculated_hash)
+    stored_hash = record.record_hash
+
+    valid_hash_format = (
+        isinstance(stored_hash, str)
+        and len(stored_hash) == 64
+        and all(character in "0123456789abcdefABCDEF" for character in stored_hash)
+    )
+
+    valid = (
+        valid_hash_format
+        and hmac.compare_digest(stored_hash.lower(), calculated_hash)
+    )
 
     return {
         "status": "PASS" if valid else "FAIL",
         "reason": (
             "Record hash matches."
             if valid else
-            "Record hash does not match the current record contents."
+            "Record hash is invalid or does not match the current record contents."
         ),
-        "stored_hash": record.record_hash,
+        "stored_hash": stored_hash,
         "calculated_hash": calculated_hash,
     }
 

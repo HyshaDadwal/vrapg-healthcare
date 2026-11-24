@@ -233,3 +233,22 @@ def test_synthetic_prefix_without_identifier_rejects_record(app, valid_record):
     valid_record["record"].source_reference = "SYNTHETIC-"
 
     _assert_provenance_rejection(valid_record)
+
+
+def test_non_ascii_record_hash_fails_integrity_safely(app, valid_record):
+    from app import db
+
+    record = valid_record["record"]
+    record.record_hash = "é" * 64
+    db.session.commit()
+
+    result, status_code = evaluate_record_admission(
+        record_id=record.id,
+        requester_id=valid_record["researcher"].id,
+    )
+
+    assert status_code == 200
+    assert result["admission_decision"] == "REJECT"
+    assert result["checks"]["integrity"]["status"] == "FAIL"
+    assert result["checks"]["clinical_input"]["status"] == "NOT_EVALUATED"
+    assert result["prediction_executed"] is False
