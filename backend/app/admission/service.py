@@ -1,11 +1,11 @@
 
 import hmac
 import math
-from datetime import datetime, timezone
+from datetime import timezone
 
 from app import db
+from app.consents.service import evaluate_consent
 from app.auth.models import User
-from app.consents.models import Consent
 from app.patients.models import Patient
 from app.records.models import ClinicalRecord
 from app.records.encryption import decrypt_record_data
@@ -51,52 +51,31 @@ FEATURE_RANGES = {
 
 
 def check_consent(patient_id, researcher_id):
-    consent = (
-        Consent.query
-        .filter_by(
-            patient_id=patient_id,
-            grantee_user_id=researcher_id,
-            purpose=PURPOSE,
-        )
-        .order_by(Consent.granted_at.desc(), Consent.id.desc())
-        .first()
+    consent, consent_status = evaluate_consent(
+        patient_id,
+        researcher_id,
+        PURPOSE,
     )
 
-    if consent is None:
+    if consent_status == "not_found":
         return {
             "status": "FAIL",
             "reason": "No consent exists for this patient, researcher and purpose.",
         }
 
-    now = datetime.now(timezone.utc)
-
-    if consent.status != "active" or consent.revoked_at is not None:
+    if consent_status in {"revoked", "inactive"}:
         return {
             "status": "FAIL",
             "reason": "Consent is not active or has been revoked.",
         }
 
-    granted_at = consent.granted_at
-
-    if granted_at.tzinfo is None:
-        granted_at = granted_at.replace(tzinfo=timezone.utc)
-    else:
-        granted_at = granted_at.astimezone(timezone.utc)
-
-    if granted_at > now:
+    if consent_status == "not_yet_effective":
         return {
             "status": "FAIL",
             "reason": "Consent is not yet effective.",
         }
 
-    expires_at = consent.expires_at
-
-    if expires_at.tzinfo is None:
-        expires_at = expires_at.replace(tzinfo=timezone.utc)
-    else:
-        expires_at = expires_at.astimezone(timezone.utc)
-
-    if expires_at <= now:
+    if consent_status == "expired":
         return {
             "status": "FAIL",
             "reason": "Consent has expired.",

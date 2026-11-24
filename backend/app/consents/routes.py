@@ -9,6 +9,7 @@ from app.auth.decorators import roles_required
 from app.auth.models import User
 from app.patients.models import Patient
 from app.consents.models import Consent
+from app.consents.service import evaluate_consent
 
 
 consents_bp = Blueprint("consents", __name__)
@@ -200,48 +201,17 @@ def verify_consent():
             "governance_result": "FAIL"
         }), 200
 
-    # The latest consent decision for this exact scope takes precedence.
-    consent = Consent.query.filter_by(
-        patient_id=patient_id,
-        grantee_user_id=researcher_id,
-        purpose=purpose
-    ).order_by(Consent.granted_at.desc(), Consent.id.desc()).first()
+    consent, status = evaluate_consent(
+        patient_id,
+        researcher_id,
+        purpose,
+    )
 
-    if not consent:
+    if consent is None:
         return jsonify({
             "consent_status": "not_found",
             "governance_result": "FAIL"
         }), 200
-
-    now = datetime.now(timezone.utc)
-
-    granted_at = consent.granted_at
-    expires_at = consent.expires_at
-
-    if granted_at.tzinfo is None:
-        granted_at = granted_at.replace(tzinfo=timezone.utc)
-    else:
-        granted_at = granted_at.astimezone(timezone.utc)
-
-    if expires_at.tzinfo is None:
-        expires_at = expires_at.replace(tzinfo=timezone.utc)
-    else:
-        expires_at = expires_at.astimezone(timezone.utc)
-
-    if consent.status == "revoked" or consent.revoked_at is not None:
-        status = "revoked"
-
-    elif consent.status != "active":
-        status = "inactive"
-
-    elif granted_at > now:
-        status = "not_yet_effective"
-
-    elif expires_at <= now:
-        status = "expired"
-
-    else:
-        status = "valid"
 
     return jsonify({
         "consent_status": status,
