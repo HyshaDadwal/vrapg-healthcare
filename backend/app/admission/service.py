@@ -94,8 +94,9 @@ def check_provenance(record, patient):
     valid_synthetic_record = (
         record.source == "synthetic"
         and patient.source == "synthetic"
-        and bool(record.source_reference)
+        and isinstance(record.source_reference, str)
         and record.source_reference.startswith("SYNTHETIC-")
+        and bool(record.source_reference[len("SYNTHETIC-"):].strip())
     )
 
     if valid_synthetic_record:

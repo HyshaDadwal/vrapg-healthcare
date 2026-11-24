@@ -227,3 +227,9 @@ def test_invalid_source_reference_prefix_rejects_record(app, valid_record):
     valid_record["record"].source_reference = "EXTERNAL-TEST-001"
 
     _assert_provenance_rejection(valid_record)
+
+
+def test_synthetic_prefix_without_identifier_rejects_record(app, valid_record):
+    valid_record["record"].source_reference = "SYNTHETIC-"
+
+    _assert_provenance_rejection(valid_record)
