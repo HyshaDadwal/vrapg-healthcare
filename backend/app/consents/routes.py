@@ -215,10 +215,29 @@ def verify_consent():
 
     now = datetime.now(timezone.utc)
 
-    if consent.status == "revoked":
+    granted_at = consent.granted_at
+    expires_at = consent.expires_at
+
+    if granted_at.tzinfo is None:
+        granted_at = granted_at.replace(tzinfo=timezone.utc)
+    else:
+        granted_at = granted_at.astimezone(timezone.utc)
+
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    else:
+        expires_at = expires_at.astimezone(timezone.utc)
+
+    if consent.status == "revoked" or consent.revoked_at is not None:
         status = "revoked"
 
-    elif consent.expires_at <= now:
+    elif consent.status != "active":
+        status = "inactive"
+
+    elif granted_at > now:
+        status = "not_yet_effective"
+
+    elif expires_at <= now:
         status = "expired"
 
     else:
