@@ -1,6 +1,12 @@
+import math
 from datetime import timezone
 
-from app.admission.service import evaluate_record_admission
+import pytest
+
+from app.admission.service import (
+    check_clinical_input,
+    evaluate_record_admission,
+)
 from app.records.encryption import (
     decrypt_record_data,
     encrypt_record_data,
@@ -250,5 +256,204 @@ def test_non_ascii_record_hash_fails_integrity_safely(app, valid_record):
     assert status_code == 200
     assert result["admission_decision"] == "REJECT"
     assert result["checks"]["integrity"]["status"] == "FAIL"
+    assert result["checks"]["clinical_input"]["status"] == "NOT_EVALUATED"
+    assert result["prediction_executed"] is False
+
+
+def test_extremely_large_integer_rejects_record_without_crashing(
+    app,
+    valid_record,
+):
+    from app import db
+
+    record = valid_record["record"]
+    modified_data = {
+        **_get_record_data(record),
+        "Pregnancies": 10**400,
+    }
+
+    _set_record_data(record, modified_data, update_hash=True)
+    db.session.commit()
+
+    result, status_code = evaluate_record_admission(
+        record_id=record.id,
+        requester_id=valid_record["researcher"].id,
+    )
+
+    assert status_code == 200
+    assert result["admission_decision"] == "REJECT"
+    assert result["checks"]["integrity"]["status"] == "PASS"
+    assert result["checks"]["clinical_input"]["status"] == "FAIL"
+    assert result["prediction_executed"] is False
+
+
+@pytest.mark.parametrize(
+    "invalid_value",
+    [
+        True,
+        False,
+        "120",
+        None,
+    ],
+)
+def test_clinical_input_rejects_non_numeric_values(invalid_value):
+    data = {
+        "Pregnancies": 2,
+        "Glucose": 120,
+        "BloodPressure": 70,
+        "SkinThickness": 20,
+        "Insulin": 80,
+        "BMI": 28.5,
+        "DiabetesPedigreeFunction": 0.45,
+        "Age": 35,
+    }
+    data["Glucose"] = invalid_value
+
+    result = check_clinical_input(data)
+
+    assert result["status"] == "FAIL"
+
+
+@pytest.mark.parametrize(
+    "invalid_value",
+    [
+        math.nan,
+        math.inf,
+        -math.inf,
+    ],
+)
+def test_clinical_input_rejects_non_finite_values(invalid_value):
+    data = {
+        "Pregnancies": 2,
+        "Glucose": invalid_value,
+        "BloodPressure": 70,
+        "SkinThickness": 20,
+        "Insulin": 80,
+        "BMI": 28.5,
+        "DiabetesPedigreeFunction": 0.45,
+        "Age": 35,
+    }
+
+    result = check_clinical_input(data)
+
+    assert result["status"] == "FAIL"
+    assert "finite" in result["reason"]
+
+
+def test_clinical_input_missing_feature_requires_review():
+    data = {
+        "Pregnancies": 2,
+        "Glucose": 120,
+        "BloodPressure": 70,
+        "SkinThickness": 20,
+        "Insulin": 80,
+        "BMI": 28.5,
+        "Age": 35,
+    }
+
+    result = check_clinical_input(data)
+
+    assert result["status"] == "REVIEW"
+    assert "DiabetesPedigreeFunction" in result["reason"]
+
+
+def test_clinical_input_unexpected_feature_requires_review():
+    data = {
+        "Pregnancies": 2,
+        "Glucose": 120,
+        "BloodPressure": 70,
+        "SkinThickness": 20,
+        "Insulin": 80,
+        "BMI": 28.5,
+        "DiabetesPedigreeFunction": 0.45,
+        "Age": 35,
+        "ExtraFeature": 10,
+    }
+
+    result = check_clinical_input(data)
+
+    assert result["status"] == "REVIEW"
+    assert "ExtraFeature" in result["reason"]
+
+
+def test_inactive_requester_is_unauthorized(app, valid_record):
+    from app import db
+
+    researcher = valid_record["researcher"]
+    researcher.is_active = False
+    db.session.commit()
+
+    result, status_code = evaluate_record_admission(
+        record_id=valid_record["record"].id,
+        requester_id=researcher.id,
+    )
+
+    assert result is None
+    assert status_code == 401
+
+
+def test_patient_role_cannot_evaluate_record(app, valid_record):
+    result, status_code = evaluate_record_admission(
+        record_id=valid_record["record"].id,
+        requester_id=valid_record["patient_user"].id,
+    )
+
+    assert result is None
+    assert status_code == 403
+
+
+def test_active_admin_can_evaluate_record(app, valid_record):
+    from app import db
+
+    researcher = valid_record["researcher"]
+    researcher.role = "admin"
+    db.session.commit()
+
+    result, status_code = evaluate_record_admission(
+        record_id=valid_record["record"].id,
+        requester_id=researcher.id,
+    )
+
+    assert status_code == 200
+    assert result["admission_decision"] == "ADMIT"
+    assert result["prediction_executed"] is False
+
+
+@pytest.mark.parametrize("failure_type", ["consent", "provenance"])
+def test_governance_failure_prevents_decryption(
+    app,
+    valid_record,
+    monkeypatch,
+    failure_type,
+):
+    from app import db
+    import app.admission.service as admission_service
+
+    if failure_type == "consent":
+        valid_record["consent"].status = "revoked"
+    else:
+        valid_record["record"].source = "external"
+
+    db.session.commit()
+
+    def unexpected_decryption(*args, **kwargs):
+        raise AssertionError(
+            "Clinical data must not be decrypted after governance failure."
+        )
+
+    monkeypatch.setattr(
+        admission_service,
+        "decrypt_record_data",
+        unexpected_decryption,
+    )
+
+    result, status_code = evaluate_record_admission(
+        record_id=valid_record["record"].id,
+        requester_id=valid_record["researcher"].id,
+    )
+
+    assert status_code == 200
+    assert result["admission_decision"] == "REJECT"
+    assert result["checks"]["integrity"]["status"] == "NOT_EVALUATED"
     assert result["checks"]["clinical_input"]["status"] == "NOT_EVALUATED"
     assert result["prediction_executed"] is False

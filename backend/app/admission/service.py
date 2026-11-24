@@ -190,7 +190,7 @@ def check_clinical_input(data):
                 "reason": f"{feature} must be a numeric value.",
             }
 
-        if not math.isfinite(float(value)):
+        if isinstance(value, float) and not math.isfinite(value):
             return {
                 "status": "FAIL",
                 "reason": f"{feature} must be finite.",

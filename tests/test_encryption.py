@@ -202,3 +202,65 @@ def test_decryption_rejects_authenticated_invalid_json_structures(app, plaintext
 
     with pytest.raises(ValueError, match="invalid structure"):
         decrypt_record_data(envelope, **RECORD_CONTEXT)
+
+
+@pytest.mark.parametrize(
+    "context_change",
+    [
+        {"record_id": True},
+        {"patient_id": True},
+        {"record_id": False},
+        {"patient_id": False},
+    ],
+)
+def test_encryption_rejects_boolean_record_identifiers(context_change):
+    context = {**RECORD_CONTEXT, **context_change}
+
+    with pytest.raises(ValueError):
+        encrypt_record_data(RECORD_DATA, **context)
+
+
+@pytest.mark.parametrize(
+    "plaintext",
+    [
+        b'{"value":NaN}',
+        b'{"value":Infinity}',
+        b'{"value":-Infinity}',
+    ],
+)
+def test_decryption_rejects_nonstandard_json_constants(app, plaintext):
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    from app.records.encryption import (
+        ALGORITHM,
+        ENVELOPE_VERSION,
+        _build_aad,
+    )
+
+    nonce = bytes(range(12))
+    key = bytes(range(32))
+
+    ciphertext = AESGCM(key).encrypt(
+        nonce,
+        plaintext,
+        _build_aad(**RECORD_CONTEXT),
+    )
+
+    envelope = {
+        "version": ENVELOPE_VERSION,
+        "algorithm": ALGORITHM,
+        "nonce": base64.b64encode(nonce).decode("ascii"),
+        "ciphertext": base64.b64encode(ciphertext).decode("ascii"),
+    }
+
+    with pytest.raises(ValueError):
+        decrypt_record_data(envelope, **RECORD_CONTEXT)
+
+
+@pytest.mark.parametrize("invalid_version", [True, 1.0, "1"])
+def test_decryption_rejects_non_integer_envelope_version(invalid_version):
+    envelope = encrypt_record_data(RECORD_DATA, **RECORD_CONTEXT)
+    envelope["version"] = invalid_version
+
+    with pytest.raises(ValueError):
+        decrypt_record_data(envelope, **RECORD_CONTEXT)

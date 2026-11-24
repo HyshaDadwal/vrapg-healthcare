@@ -12,6 +12,10 @@ ENVELOPE_VERSION = 1
 NONCE_LENGTH = 12
 
 
+def _reject_json_constant(value):
+    raise ValueError(f"Non-standard JSON constant: {value}")
+
+
 def _load_encryption_key():
     encoded_key = os.getenv("CLINICAL_DATA_ENCRYPTION_KEY")
 
@@ -55,10 +59,18 @@ def encrypt_record_data(record_data, record_id, patient_id, record_type):
     if not isinstance(record_data, dict) or not record_data:
         raise ValueError("Clinical record data must be a non-empty object.")
 
-    if not isinstance(record_id, int) or record_id <= 0:
+    if (
+        isinstance(record_id, bool)
+        or not isinstance(record_id, int)
+        or record_id <= 0
+    ):
         raise ValueError("A valid record ID is required for encryption.")
 
-    if not isinstance(patient_id, int) or patient_id <= 0:
+    if (
+        isinstance(patient_id, bool)
+        or not isinstance(patient_id, int)
+        or patient_id <= 0
+    ):
         raise ValueError("A valid patient ID is required for encryption.")
 
     if not isinstance(record_type, str) or not record_type:
@@ -97,7 +109,8 @@ def decrypt_record_data(envelope, record_id, patient_id, record_type):
         raise ValueError("Clinical record is not an encrypted envelope.")
 
     if (
-        envelope.get("version") != ENVELOPE_VERSION
+        type(envelope.get("version")) is not int
+        or envelope.get("version") != ENVELOPE_VERSION
         or envelope.get("algorithm") != ALGORITHM
     ):
         raise ValueError("Unsupported clinical data encryption format.")
@@ -136,8 +149,11 @@ def decrypt_record_data(envelope, record_id, patient_id, record_type):
         ) from exc
 
     try:
-        record_data = json.loads(plaintext.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        record_data = json.loads(
+            plaintext.decode("utf-8"),
+            parse_constant=_reject_json_constant,
+        )
+    except (UnicodeDecodeError, ValueError) as exc:
         raise ValueError(
             "Decrypted clinical data is not valid JSON."
         ) from exc
