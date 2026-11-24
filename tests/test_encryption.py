@@ -164,3 +164,41 @@ def test_encryption_rejects_invalid_record_identifiers():
             patient_id=-1,
             record_type="diabetes_prediction",
         )
+
+
+@pytest.mark.parametrize(
+    "plaintext",
+    [
+        b"[]",
+        b'"clinical data"',
+        b"null",
+        b"{}",
+    ],
+)
+def test_decryption_rejects_authenticated_invalid_json_structures(app, plaintext):
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    from app.records.encryption import (
+        ALGORITHM,
+        ENVELOPE_VERSION,
+        _build_aad,
+    )
+
+    nonce = bytes(range(12))
+    key = bytes(range(32))
+
+    ciphertext = AESGCM(key).encrypt(
+        nonce,
+        plaintext,
+        _build_aad(**RECORD_CONTEXT),
+    )
+
+    envelope = {
+        "version": ENVELOPE_VERSION,
+        "algorithm": ALGORITHM,
+        "nonce": base64.b64encode(nonce).decode("ascii"),
+        "ciphertext": base64.b64encode(ciphertext).decode("ascii"),
+    }
+
+    with pytest.raises(ValueError, match="invalid structure"):
+        decrypt_record_data(envelope, **RECORD_CONTEXT)
