@@ -58,7 +58,7 @@ def check_consent(patient_id, researcher_id):
             grantee_user_id=researcher_id,
             purpose=PURPOSE,
         )
-        .order_by(Consent.granted_at.desc())
+        .order_by(Consent.granted_at.desc(), Consent.id.desc())
         .first()
     )
 
@@ -76,10 +76,21 @@ def check_consent(patient_id, researcher_id):
             "reason": "Consent is not active or has been revoked.",
         }
 
+    granted_at = consent.granted_at
+
+    if granted_at.tzinfo is None:
+        granted_at = granted_at.replace(tzinfo=timezone.utc)
+    else:
+        granted_at = granted_at.astimezone(timezone.utc)
+
+    if granted_at > now:
+        return {
+            "status": "FAIL",
+            "reason": "Consent is not yet effective.",
+        }
+
     expires_at = consent.expires_at
 
-    # SQLite may return timezone-aware columns as naive datetimes.
-    # Treat naive values as UTC, matching the application's storage convention.
     if expires_at.tzinfo is None:
         expires_at = expires_at.replace(tzinfo=timezone.utc)
     else:
@@ -93,7 +104,7 @@ def check_consent(patient_id, researcher_id):
 
     return {
         "status": "PASS",
-        "reason": "Active, unexpired consent matches the patient, researcher and purpose.",
+        "reason": "Active, effective and unexpired consent matches the patient, researcher and purpose.",
         "consent_id": consent.id,
     }
 
@@ -121,6 +132,7 @@ def check_provenance(record, patient):
         "status": "FAIL",
         "reason": "Record does not satisfy the prototype's synthetic-source policy.",
     }
+
 
 
 def check_integrity(record, record_data):
@@ -152,6 +164,7 @@ def check_integrity(record, record_data):
         "stored_hash": record.record_hash,
         "calculated_hash": calculated_hash,
     }
+
 
 def check_clinical_input(data):
 
@@ -220,6 +233,7 @@ def check_clinical_input(data):
         "status": "PASS",
         "reason": "All required diabetes prediction inputs passed validation.",
     }
+
 
 def evaluate_record_admission(record_id, requester_id):
     requester = db.session.get(User, requester_id)

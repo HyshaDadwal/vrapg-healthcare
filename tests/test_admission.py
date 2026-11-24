@@ -11,6 +11,7 @@ from app.records.integrity import (
 )
 
 
+
 def _get_record_data(record):
     return decrypt_record_data(
         envelope=record.record_data,
@@ -18,6 +19,7 @@ def _get_record_data(record):
         patient_id=record.patient_id,
         record_type=record.record_type,
     )
+
 
 
 def _set_record_data(record, data, update_hash=False):
@@ -47,6 +49,7 @@ def _set_record_data(record, data, update_hash=False):
         record.record_hash = calculate_record_hash(payload)
 
 
+
 def test_valid_record_is_admitted(app, valid_record):
     record = valid_record["record"]
     researcher = valid_record["researcher"]
@@ -66,6 +69,7 @@ def test_valid_record_is_admitted(app, valid_record):
         assert check["status"] == "PASS"
 
 
+
 def test_revoked_consent_rejects_record(app, valid_record):
     consent = valid_record["consent"]
     consent.status = "revoked"
@@ -83,6 +87,7 @@ def test_revoked_consent_rejects_record(app, valid_record):
     assert result["checks"]["consent"]["status"] == "FAIL"
     assert result["checks"]["integrity"]["status"] == "NOT_EVALUATED"
     assert result["checks"]["clinical_input"]["status"] == "NOT_EVALUATED"
+
 
 
 def test_modified_record_fails_integrity(app, valid_record):
@@ -110,6 +115,7 @@ def test_modified_record_fails_integrity(app, valid_record):
     assert result["checks"]["clinical_input"]["status"] == "NOT_EVALUATED"
 
 
+
 def test_zero_glucose_requires_review(app, valid_record):
     record = valid_record["record"]
 
@@ -134,6 +140,7 @@ def test_zero_glucose_requires_review(app, valid_record):
     assert result["checks"]["clinical_input"]["status"] == "REVIEW"
 
 
+
 def test_out_of_range_glucose_rejects_record(app, valid_record):
     record = valid_record["record"]
 
@@ -156,3 +163,24 @@ def test_out_of_range_glucose_rejects_record(app, valid_record):
     assert result["admission_decision"] == "REJECT"
     assert result["checks"]["integrity"]["status"] == "PASS"
     assert result["checks"]["clinical_input"]["status"] == "FAIL"
+
+
+def test_future_dated_consent_rejects_record(app, valid_record):
+    from datetime import datetime, timedelta, timezone
+
+    from app import db
+
+    consent = valid_record["consent"]
+    consent.granted_at = datetime.now(timezone.utc) + timedelta(days=1)
+    db.session.commit()
+
+    result, status_code = evaluate_record_admission(
+        record_id=valid_record["record"].id,
+        requester_id=valid_record["researcher"].id,
+    )
+
+    assert status_code == 200
+    assert result["admission_decision"] == "REJECT"
+    assert result["checks"]["consent"]["status"] == "FAIL"
+    assert result["checks"]["integrity"]["status"] == "NOT_EVALUATED"
+    assert result["checks"]["clinical_input"]["status"] == "NOT_EVALUATED"
