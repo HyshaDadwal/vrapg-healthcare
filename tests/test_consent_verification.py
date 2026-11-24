@@ -40,3 +40,38 @@ def test_future_dated_consent_verification_fails(
     data = response.get_json()
     assert data["consent_status"] == "not_yet_effective"
     assert data["governance_result"] == "FAIL"
+
+
+def test_revoked_timestamp_fails_even_when_status_is_active(
+    app, client, valid_record, researcher_headers
+):
+    from app import db
+
+    consent = valid_record["consent"]
+    consent.status = "active"
+    consent.revoked_at = datetime.now(timezone.utc)
+    db.session.commit()
+
+    response = _verify(client, valid_record, researcher_headers)
+
+    assert response.status_code == 200
+    data = response.get_json()
+    assert data["consent_status"] == "revoked"
+    assert data["governance_result"] == "FAIL"
+
+
+def test_inactive_consent_verification_fails(
+    app, client, valid_record, researcher_headers
+):
+    from app import db
+
+    consent = valid_record["consent"]
+    consent.status = "inactive"
+    db.session.commit()
+
+    response = _verify(client, valid_record, researcher_headers)
+
+    assert response.status_code == 200
+    data = response.get_json()
+    assert data["consent_status"] == "inactive"
+    assert data["governance_result"] == "FAIL"
