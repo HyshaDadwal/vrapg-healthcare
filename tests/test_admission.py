@@ -184,3 +184,46 @@ def test_future_dated_consent_rejects_record(app, valid_record):
     assert result["checks"]["consent"]["status"] == "FAIL"
     assert result["checks"]["integrity"]["status"] == "NOT_EVALUATED"
     assert result["checks"]["clinical_input"]["status"] == "NOT_EVALUATED"
+
+
+def _assert_provenance_rejection(valid_record):
+    from app import db
+
+    db.session.commit()
+
+    result, status_code = evaluate_record_admission(
+        record_id=valid_record["record"].id,
+        requester_id=valid_record["researcher"].id,
+    )
+
+    assert status_code == 200
+    assert result["admission_decision"] == "REJECT"
+    assert result["governance_result"] == "FAIL"
+    assert result["checks"]["provenance"]["status"] == "FAIL"
+    assert result["checks"]["integrity"]["status"] == "NOT_EVALUATED"
+    assert result["checks"]["clinical_input"]["status"] == "NOT_EVALUATED"
+    assert result["prediction_executed"] is False
+
+
+def test_non_synthetic_record_source_rejects_record(app, valid_record):
+    valid_record["record"].source = "external"
+
+    _assert_provenance_rejection(valid_record)
+
+
+def test_non_synthetic_patient_source_rejects_record(app, valid_record):
+    valid_record["patient"].source = "external"
+
+    _assert_provenance_rejection(valid_record)
+
+
+def test_empty_source_reference_rejects_record(app, valid_record):
+    valid_record["record"].source_reference = ""
+
+    _assert_provenance_rejection(valid_record)
+
+
+def test_invalid_source_reference_prefix_rejects_record(app, valid_record):
+    valid_record["record"].source_reference = "EXTERNAL-TEST-001"
+
+    _assert_provenance_rejection(valid_record)
