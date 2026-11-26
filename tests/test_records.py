@@ -91,7 +91,7 @@ def test_create_record_stores_encrypted_data_and_returns_metadata_only(
     assert response_data["blockchain"]["status"] == "anchored"
 
 
-def test_get_record_returns_metadata_without_clinical_data(
+def test_unlinked_patient_account_cannot_view_records(
     client,
     valid_record,
     researcher_headers,
@@ -323,3 +323,163 @@ def test_blockchain_retrieval_returns_metadata_only(
         "Pregnancies",
     ):
         assert forbidden_field not in serialized_response
+
+
+def test_patient_can_view_own_decrypted_records_without_researcher_consent(
+    client,
+    valid_record,
+    app,
+):
+    from flask_jwt_extended import create_access_token
+
+    patient_user = valid_record["patient_user"]
+    valid_record["consent"].status = "revoked"
+    db.session.commit()
+
+    with app.app_context():
+        token = create_access_token(
+            identity=str(patient_user.id),
+            additional_claims={"role": "patient"},
+        )
+
+    response = client.get(
+        "/api/records/my",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+
+    data = response.get_json()
+    assert data["count"] == 1
+    assert len(data["records"]) == 1
+
+    returned_record = data["records"][0]
+    assert returned_record["record_type"] == "diabetes_prediction"
+    assert returned_record["record_data"]["Glucose"] == 120
+    assert returned_record["record_data"]["Age"] == 35
+
+    for forbidden_field in (
+        "patient_id",
+        "created_by_user_id",
+        "record_hash",
+        "ciphertext",
+        "nonce",
+        "requester_user_id",
+    ):
+        assert forbidden_field not in returned_record
+
+
+def test_patient_cannot_view_another_patients_records(
+    client,
+    valid_record,
+    test_users,
+    app,
+):
+    from flask_jwt_extended import create_access_token
+    from app.auth.models import User
+
+    another_patient_user = User(
+        email="another-patient@example.com",
+        password_hash="test-only-hash",
+        role="patient",
+        is_active=True,
+    )
+    db.session.add(another_patient_user)
+    db.session.commit()
+
+    with app.app_context():
+        token = create_access_token(
+            identity=str(another_patient_user.id),
+            additional_claims={"role": "patient"},
+        )
+
+    response = client.get(
+        "/api/records/my",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 404
+    assert "records" not in response.get_json()
+
+def test_researcher_cannot_access_patient_records_endpoint(
+    client,
+    valid_record,
+    researcher_headers,
+):
+    response = client.get(
+        "/api/records/my",
+        headers=researcher_headers,
+    )
+
+    assert response.status_code == 403
+
+
+def test_patient_records_endpoint_requires_authentication(client):
+    response = client.get("/api/records/my")
+
+    assert response.status_code == 401
+
+
+def test_patient_records_endpoint_rejects_tampered_encrypted_data(
+    client,
+    valid_record,
+    app,
+):
+    from flask_jwt_extended import create_access_token
+
+    patient_user = valid_record["patient_user"]
+    record = valid_record["record"]
+
+    envelope = dict(record.record_data)
+    ciphertext = envelope["ciphertext"]
+    envelope["ciphertext"] = (
+        ("A" if ciphertext[0] != "A" else "B") + ciphertext[1:]
+    )
+
+    record.record_data = envelope
+    db.session.commit()
+
+    with app.app_context():
+        token = create_access_token(
+            identity=str(patient_user.id),
+            additional_claims={"role": "patient"},
+        )
+
+    response = client.get(
+        "/api/records/my",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 409
+    assert response.get_json()["error"] == (
+        "Clinical records are temporarily unavailable."
+    )
+
+def test_patient_records_endpoint_rejects_tampered_integrity_hash(
+    client,
+    valid_record,
+    app,
+):
+    from flask_jwt_extended import create_access_token
+
+    patient_user = valid_record["patient_user"]
+    record = valid_record["record"]
+
+    record.record_hash = "0" * 64
+    db.session.commit()
+
+    with app.app_context():
+        token = create_access_token(
+            identity=str(patient_user.id),
+            additional_claims={"role": "patient"},
+        )
+
+    response = client.get(
+        "/api/records/my",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 409
+    assert response.get_json()["error"] == (
+        "Clinical records are temporarily unavailable."
+    )

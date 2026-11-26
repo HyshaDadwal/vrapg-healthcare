@@ -225,6 +225,91 @@ def create_record():
         "blockchain": anchor.to_dict()
     }), 201
 
+@records_bp.route("/my", methods=["GET"])
+@roles_required("patient")
+def get_my_records():
+    patient_user_id = int(get_jwt_identity())
+
+    patient = Patient.query.filter_by(
+        user_id=patient_user_id,
+        is_active=True
+    ).first()
+
+    if not patient:
+        return jsonify({
+            "error": "No active patient profile is linked to this account."
+        }), 404
+
+    records = (
+        ClinicalRecord.query
+        .filter_by(patient_id=patient.id)
+        .order_by(ClinicalRecord.created_at.desc())
+        .all()
+    )
+
+    patient_records = []
+
+    try:
+        for record in records:
+            record_data = decrypt_record_data(
+                envelope=record.record_data,
+                record_id=record.id,
+                patient_id=record.patient_id,
+                record_type=record.record_type,
+            )
+
+            integrity_payload = build_integrity_payload(
+                patient_id=record.patient_id,
+                record_type=record.record_type,
+                source=record.source,
+                source_reference=record.source_reference,
+                recorded_at=(
+                    record.recorded_at.astimezone(
+                        timezone.utc
+                    ).isoformat()
+                    if record.recorded_at else None
+                ),
+                record_data=record_data,
+                created_by_user_id=record.created_by_user_id,
+            )
+
+            calculated_hash = calculate_record_hash(
+                integrity_payload
+            )
+
+            if not hmac.compare_digest(
+                record.record_hash,
+                calculated_hash
+            ):
+                raise ValueError(
+                    "Clinical record integrity verification failed."
+                )
+
+            patient_records.append({
+                "record_type": record.record_type,
+                "recorded_at": (
+                    record.recorded_at.isoformat()
+                    if record.recorded_at else None
+                ),
+                "created_at": record.created_at.isoformat(),
+                "record_data": record_data,
+            })
+
+    except (ValueError, RuntimeError, TypeError):
+        from flask import current_app
+
+        current_app.logger.exception(
+            "Patient clinical record verification failed."
+        )
+        return jsonify({
+            "error": "Clinical records are temporarily unavailable."
+        }), 409
+
+    return jsonify({
+        "count": len(patient_records),
+        "records": patient_records,
+    }), 200
+
 @records_bp.route("/<int:record_id>", methods=["GET"])
 @roles_required("researcher", "admin")
 def get_record(record_id):
