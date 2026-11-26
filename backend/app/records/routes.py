@@ -2,7 +2,7 @@
 from datetime import datetime, timezone
 import hmac
 
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, current_app
 from flask_jwt_extended import get_jwt_identity
 
 from app import db
@@ -698,6 +698,7 @@ def retry_record_blockchain(record_id):
         db.session.commit()
 
     except Exception as error:
+        current_app.logger.exception("Fabric anchoring retry failed")
         db.session.rollback()
 
         anchor = db.session.get(BlockchainAnchor, anchor_id)

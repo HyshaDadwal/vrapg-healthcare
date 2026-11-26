@@ -1,25 +1,54 @@
-const patientModules = [
-  {
-    title: 'My Health Records',
-    description: 'View your authorized healthcare information and medical records.',
-    icon: '▤',
-    status: 'Personal records',
-  },
-  {
-    title: 'Consent & Privacy',
-    description: 'Review your data-sharing permissions and consent information.',
-    icon: '✓',
-    status: 'Privacy controls',
-  },
-  {
-    title: 'Health Predictions',
-    description: 'Access available disease prediction results and information.',
-    icon: '⌁',
-    status: 'Prediction module',
-  },
-]
+import { useEffect, useState } from 'react'
+import { getMyRecords, getMyConsents } from '../services/patientPortalService'
+
+function formatDate(value) {
+  if (!value) return 'Not available'
+
+  const date = new Date(value)
+
+  return Number.isNaN(date.getTime())
+    ? 'Not available'
+    : date.toLocaleString()
+}
 
 export default function PatientDashboard() {
+  const [records, setRecords] = useState([])
+  const [consents, setConsents] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let active = true
+
+    async function loadDashboard() {
+      try {
+        setLoading(true)
+        setError('')
+
+        const [recordData, consentData] = await Promise.all([
+          getMyRecords(),
+          getMyConsents(),
+        ])
+
+        if (!active) return
+
+        setRecords(recordData.records || [])
+        setConsents(consentData.consents || [])
+      } catch (err) {
+        if (!active) return
+        setError(err.message || 'Unable to load your healthcare information.')
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+
+    loadDashboard()
+
+    return () => {
+      active = false
+    }
+  }, [])
+
   return (
     <main className="dashboard-page">
       <section className="dashboard-welcome">
@@ -27,7 +56,7 @@ export default function PatientDashboard() {
           <p className="eyebrow">PATIENT WORKSPACE</p>
           <h1>My Health Dashboard</h1>
           <p className="dashboard-description">
-            Access your healthcare information and manage your data-sharing preferences.
+            View your personal clinical records and manage your data-sharing information.
           </p>
         </div>
 
@@ -36,55 +65,141 @@ export default function PatientDashboard() {
 
       <section className="dashboard-summary">
         <article className="summary-card">
-          <span className="summary-label">Workspace</span>
-          <strong>Personal Health</strong>
-          <span className="summary-detail">Patient access</span>
+          <span className="summary-label">Clinical Records</span>
+          <strong>{loading ? '...' : records.length}</strong>
+          <span className="summary-detail">Your personal records</span>
         </article>
 
         <article className="summary-card">
-          <span className="summary-label">Privacy</span>
-          <strong>Consent-based</strong>
+          <span className="summary-label">Consent Records</span>
+          <strong>{loading ? '...' : consents.length}</strong>
           <span className="summary-detail">Data-sharing permissions</span>
         </article>
 
         <article className="summary-card">
           <span className="summary-label">Security</span>
           <strong>Protected</strong>
-          <span className="summary-detail">Role-based access</span>
+          <span className="summary-detail">Authenticated patient access</span>
         </article>
+      </section>
+
+      {error && (
+        <div className="dashboard-notice" role="alert">
+          <div>
+            <h2>Unable to load dashboard</h2>
+            <p>{error}</p>
+          </div>
+        </div>
+      )}
+
+      <section className="dashboard-section">
+        <div className="section-heading">
+          <div>
+            <h2>My Health Records</h2>
+            <p>Your securely stored clinical information.</p>
+          </div>
+        </div>
+
+        {loading ? (
+          <div className="patient-empty">Loading your clinical records...</div>
+        ) : records.length === 0 ? (
+          <div className="patient-empty">
+            No clinical records are currently available for your account.
+          </div>
+        ) : (
+          <div className="patient-table-wrapper">
+            <table className="patient-table">
+              <thead>
+                <tr>
+                  <th>Record Type</th>
+                  <th>Recorded At</th>
+                  <th>Created At</th>
+                  <th>Clinical Information</th>
+                </tr>
+              </thead>
+
+              <tbody>
+                {records.map((record, index) => (
+                  <tr key={`${record.record_type}-${record.created_at}-${index}`}>
+                    <td>{record.record_type}</td>
+                    <td>{formatDate(record.recorded_at)}</td>
+                    <td>{formatDate(record.created_at)}</td>
+                    <td>
+                      {record.record_data &&
+                      typeof record.record_data === 'object' ? (
+                        <details>
+                          <summary>View details</summary>
+                          <ul>
+                            {Object.entries(record.record_data).map(
+                              ([key, value]) => (
+                                <li key={key}>
+                                  <strong>{key}:</strong> {String(value)}
+                                </li>
+                              )
+                            )}
+                          </ul>
+                        </details>
+                      ) : (
+                        'No details available'
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
 
       <section className="dashboard-section">
         <div className="section-heading">
           <div>
-            <h2>Your healthcare tools</h2>
-            <p>Access your available patient services.</p>
+            <h2>Consent & Privacy</h2>
+            <p>Review permissions you have granted to researchers.</p>
           </div>
         </div>
 
-        <div className="dashboard-grid">
-          {patientModules.map((module) => (
-            <article className="module-card" key={module.title}>
-              <div className="module-icon" aria-hidden="true">
-                {module.icon}
-              </div>
+        {loading ? (
+          <div className="patient-empty">Loading consent information...</div>
+        ) : consents.length === 0 ? (
+          <div className="patient-empty">
+            You have not granted any data-sharing permissions yet.
+          </div>
+        ) : (
+          <div className="patient-table-wrapper">
+            <table className="patient-table">
+              <thead>
+                <tr>
+                  <th>Researcher</th>
+                  <th>Purpose</th>
+                  <th>Status</th>
+                  <th>Granted At</th>
+                  <th>Expires At</th>
+                </tr>
+              </thead>
 
-              <h3>{module.title}</h3>
-              <p>{module.description}</p>
-
-              <span className="module-status">{module.status}</span>
-            </article>
-          ))}
-        </div>
+              <tbody>
+                {consents.map((consent) => (
+                  <tr key={consent.id}>
+                    <td>{consent.researcher_email || 'Unavailable'}</td>
+                    <td>{consent.purpose}</td>
+                    <td>{consent.status}</td>
+                    <td>{formatDate(consent.granted_at)}</td>
+                    <td>{formatDate(consent.expires_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
 
       <section className="dashboard-notice">
         <div>
-          <h2>Backend integration pending</h2>
+          <h2>Health Predictions</h2>
           <p>
-            This patient workspace is a frontend placeholder. Personal records,
-            consent operations, and prediction results will be connected to
-            authorized backend services in subsequent integration steps.
+            Prediction history will appear here once the patient-authorized
+            prediction history endpoint is integrated.
           </p>
         </div>
       </section>

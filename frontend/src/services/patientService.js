@@ -1,3 +1,4 @@
+
 const TOKEN_KEY = 'vrapg_access_token'
 
 async function apiRequest(endpoint, options = {}) {
@@ -39,4 +40,32 @@ export async function createPatient(patientCode) {
 
 export async function getPatientById(patientId) {
   return apiRequest(`/api/patients/${patientId}`)
+}
+
+export async function createClinicalRecord(patientId, recordData) {
+  return apiRequest('/api/records/', {
+    method: 'POST',
+    body: JSON.stringify({
+      patient_id: Number(patientId),
+      record_type: 'diabetes_prediction',
+      source: 'synthetic',
+      record_data: recordData,
+    }),
+  })
+}
+
+export async function getRecordBlockchain(recordId) {
+  return apiRequest(`/api/records/${recordId}/blockchain`)
+}
+
+export async function retryRecordBlockchain(recordId) {
+  return apiRequest(`/api/records/${recordId}/blockchain/retry`, {
+    method: 'POST',
+  })
+}
+
+export async function verifyRecordBlockchain(recordId) {
+  return apiRequest(`/api/records/${recordId}/blockchain/verify`, {
+    method: 'POST',
+  })
 }
