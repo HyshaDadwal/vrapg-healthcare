@@ -14,7 +14,15 @@ import Unauthorized from './pages/Unauthorized'
 import './App.css'
 
 function HomeRedirect() {
-  const { role, isAuthenticated } = useAuth()
+  const { role, isAuthenticated, loading } = useAuth()
+
+  if (loading) {
+    return (
+      <main className="auth-page">
+        <p>Verifying your session...</p>
+      </main>
+    )
+  }
 
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />

@@ -1,15 +1,19 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import { useAuth } from '../context/useAuth'
 
 export default function Register() {
-  const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+  const [submitting, setSubmitting] = useState(false)
 
-  const handleSubmit = (event) => {
+  const { register } = useAuth()
+  const navigate = useNavigate()
+
+  const handleSubmit = async (event) => {
     event.preventDefault()
     setError('')
     setMessage('')
@@ -24,9 +28,26 @@ export default function Register() {
       return
     }
 
-    setMessage(
-      'Registration form validated. Account creation will be enabled when the backend is integrated.'
-    )
+    setSubmitting(true)
+
+    try {
+      await register(email.trim(), password)
+
+      setMessage('Registration successful. Redirecting to sign in...')
+
+      setTimeout(() => {
+        navigate('/login', {
+          replace: true,
+          state: { registered: true },
+        })
+      }, 1200)
+    } catch (err) {
+      setError(
+        err.message || 'Unable to create your account. Please try again.'
+      )
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -41,17 +62,6 @@ export default function Register() {
         </p>
 
         <form onSubmit={handleSubmit} className="auth-form">
-          <label htmlFor="name">Full name</label>
-          <input
-            id="name"
-            type="text"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="Enter your full name"
-            autoComplete="name"
-            required
-          />
-
           <label htmlFor="email">Email address</label>
           <input
             id="email"
@@ -86,11 +96,24 @@ export default function Register() {
             required
           />
 
-          {error && <p className="form-error" role="alert">{error}</p>}
-          {message && <p className="form-success" role="status">{message}</p>}
+          {error && (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          )}
 
-          <button type="submit" className="primary-button">
-            Create account
+          {message && (
+            <p className="form-success" role="status">
+              {message}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            className="primary-button"
+            disabled={submitting}
+          >
+            {submitting ? 'Creating account...' : 'Create account'}
           </button>
         </form>
 

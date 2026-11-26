@@ -1,14 +1,40 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import { useAuth } from '../context/useAuth'
 
 export default function Login() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
 
-  const handleSubmit = (event) => {
+  const { login } = useAuth()
+  const navigate = useNavigate()
+
+  const handleSubmit = async (event) => {
     event.preventDefault()
-    setError('Authentication will be enabled when the backend is integrated.')
+    setError('')
+    setSubmitting(true)
+
+    try {
+      const user = await login(email.trim(), password)
+
+      const dashboardPaths = {
+        researcher: '/researcher',
+        admin: '/admin',
+        patient: '/patient',
+      }
+
+      navigate(dashboardPaths[user.role] || '/unauthorized', {
+        replace: true,
+      })
+    } catch (err) {
+      setError(
+        err.message || 'Unable to sign in. Please try again.'
+      )
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -45,10 +71,18 @@ export default function Login() {
             required
           />
 
-          {error && <p className="form-error" role="alert">{error}</p>}
+          {error && (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          )}
 
-          <button type="submit" className="primary-button">
-            Sign in
+          <button
+            type="submit"
+            className="primary-button"
+            disabled={submitting}
+          >
+            {submitting ? 'Signing in...' : 'Sign in'}
           </button>
         </form>
 
