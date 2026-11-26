@@ -1,7 +1,9 @@
+
 import { useEffect, useState } from 'react'
 import {
   getMyRecords,
   getMyConsents,
+  getMyPredictionHistory,
   grantConsent,
   revokeConsent,
 } from '../services/patientPortalService'
@@ -16,9 +18,16 @@ function formatDate(value) {
     : date.toLocaleString()
 }
 
+function formatPercentage(value) {
+  return typeof value === 'number'
+    ? `${(value * 100).toFixed(1)}%`
+    : 'Not available'
+}
+
 export default function PatientDashboard() {
   const [records, setRecords] = useState([])
   const [consents, setConsents] = useState([])
+  const [predictions, setPredictions] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [consentMessage, setConsentMessage] = useState('')
@@ -27,13 +36,15 @@ export default function PatientDashboard() {
   const [consentLoading, setConsentLoading] = useState(false)
 
   async function loadDashboard() {
-    const [recordData, consentData] = await Promise.all([
+    const [recordData, consentData, predictionData] = await Promise.all([
       getMyRecords(),
       getMyConsents(),
+      getMyPredictionHistory(),
     ])
 
     setRecords(recordData.records || [])
     setConsents(consentData.consents || [])
+    setPredictions(predictionData.history || [])
   }
 
   useEffect(() => {
@@ -44,15 +55,17 @@ export default function PatientDashboard() {
         setLoading(true)
         setError('')
 
-        const [recordData, consentData] = await Promise.all([
+        const [recordData, consentData, predictionData] = await Promise.all([
           getMyRecords(),
           getMyConsents(),
+          getMyPredictionHistory(),
         ])
 
         if (!active) return
 
         setRecords(recordData.records || [])
         setConsents(consentData.consents || [])
+        setPredictions(predictionData.history || [])
       } catch (err) {
         if (active) {
           setError(err.message || 'Unable to load your healthcare information.')
@@ -146,9 +159,9 @@ export default function PatientDashboard() {
         </article>
 
         <article className="summary-card">
-          <span className="summary-label">Security</span>
-          <strong>Protected</strong>
-          <span className="summary-detail">Authenticated patient access</span>
+          <span className="summary-label">Completed Predictions</span>
+          <strong>{loading ? '...' : predictions.length}</strong>
+          <span className="summary-detail">Your prediction history</span>
         </article>
       </section>
 
@@ -241,11 +254,7 @@ export default function PatientDashboard() {
           />
 
           <label htmlFor="consent-purpose">Purpose</label>
-          <input
-            id="consent-purpose"
-            value="Diabetes prediction"
-            readOnly
-          />
+          <input id="consent-purpose" value="Diabetes prediction" readOnly />
 
           <label htmlFor="consent-expiry">Consent expiry</label>
           <input
@@ -322,14 +331,56 @@ export default function PatientDashboard() {
         )}
       </section>
 
-      <section className="dashboard-notice">
-        <div>
-          <h2>Health Predictions</h2>
-          <p>
-            Prediction history will appear here once the patient-authorized
-            prediction history endpoint is integrated.
-          </p>
+      <section className="dashboard-section">
+        <div className="section-heading">
+          <div>
+            <h2>My Diabetes Prediction History</h2>
+            <p>View completed predictions associated with your healthcare records.</p>
+          </div>
         </div>
+
+        {loading ? (
+          <div className="patient-empty">Loading prediction history...</div>
+        ) : predictions.length === 0 ? (
+          <div className="patient-empty">
+            No completed predictions are available for your account yet.
+          </div>
+        ) : (
+          <div className="patient-table-wrapper">
+            <table className="patient-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Model</th>
+                  <th>Estimated Probability</th>
+                  <th>Confidence</th>
+                  <th>Decision</th>
+                  <th>Predicted Class</th>
+                </tr>
+              </thead>
+              <tbody>
+                {predictions.map((prediction) => (
+                  <tr key={prediction.id}>
+                    <td>{formatDate(prediction.requested_at)}</td>
+                    <td>{prediction.model_name || 'Not available'}</td>
+                    <td>{formatPercentage(prediction.estimated_probability)}</td>
+                    <td>{formatPercentage(prediction.confidence)}</td>
+                    <td>{prediction.prediction_decision || 'Not available'}</td>
+                    <td>
+                      {prediction.predicted_class === null
+                        ? 'Not assigned'
+                        : prediction.predicted_class}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        <p className="dashboard-description">
+          Predictions are research outputs and are not a substitute for professional medical diagnosis.
+        </p>
       </section>
     </main>
   )

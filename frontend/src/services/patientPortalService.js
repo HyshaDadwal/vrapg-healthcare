@@ -46,3 +46,6 @@ export async function revokeConsent(consentId) {
     method: 'POST',
   })
 }
+export async function getMyPredictionHistory() {
+  return apiRequest('/api/predictions/my-history')
+}

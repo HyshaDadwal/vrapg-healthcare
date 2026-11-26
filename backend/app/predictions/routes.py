@@ -10,7 +10,7 @@ from app.records.models import ClinicalRecord
 from app.records.encryption import decrypt_record_data
 from app.predictions.models import PredictionAudit
 from app.predictions.service import predict_record_data
-
+from app.patients.models import Patient
 
 predictions_bp = Blueprint("predictions", __name__)
 
@@ -244,4 +244,55 @@ def get_prediction_audits():
     return jsonify({
         "count": len(audits),
         "audits": [audit.to_dict() for audit in audits]
+    }), 200
+
+@predictions_bp.get("/my-history")
+@roles_required("patient")
+def get_my_prediction_history():
+
+    requester_id = int(get_jwt_identity())
+
+    patient = Patient.query.filter_by(
+        user_id=requester_id,
+        is_active=True
+    ).first()
+
+    if patient is None:
+        return jsonify({"error": "Active patient profile not found."}), 404
+
+    limit = request.args.get("limit", default=50, type=int)
+    limit = max(1, min(limit or 50, 100))
+
+    audits = (
+        PredictionAudit.query
+        .join(
+            ClinicalRecord,
+            PredictionAudit.requested_record_id == ClinicalRecord.id
+        )
+        .filter(
+            PredictionAudit.patient_id == patient.id,
+            ClinicalRecord.patient_id == patient.id,
+            PredictionAudit.prediction_executed.is_(True)
+        )
+        .order_by(PredictionAudit.requested_at.desc())
+        .limit(limit)
+        .all()
+    )
+
+    history = [
+        {
+            "id": audit.id,
+            "requested_at": audit.requested_at.isoformat(),
+            "model_name": audit.model_name,
+            "estimated_probability": audit.estimated_probability,
+            "confidence": audit.confidence,
+            "prediction_decision": audit.prediction_decision,
+            "predicted_class": audit.predicted_class,
+        }
+        for audit in audits
+    ]
+
+    return jsonify({
+        "count": len(history),
+        "history": history
     }), 200

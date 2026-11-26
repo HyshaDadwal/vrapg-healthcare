@@ -155,3 +155,113 @@ def test_rejected_record_does_not_run_prediction(
     audit = PredictionAudit.query.one()
     assert audit.admission_decision == "REJECT"
     assert audit.prediction_executed is False
+
+def _patient_headers(app, valid_record):
+    from flask_jwt_extended import create_access_token
+
+    with app.app_context():
+        patient_user = valid_record["patient_user"]
+
+        token = create_access_token(
+            identity=str(patient_user.id),
+            additional_claims={"role": "patient"},
+        )
+
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_patient_can_view_only_completed_own_prediction_history(
+    app, client, valid_record
+):
+    from app import db
+
+    record = valid_record["record"]
+    patient = valid_record["patient"]
+    researcher = valid_record["researcher"]
+
+    completed_audit = PredictionAudit(
+        requester_user_id=researcher.id,
+        requested_record_id=record.id,
+        patient_id=patient.id,
+        http_status=200,
+        prediction_executed=True,
+        model_name="Test Model",
+        estimated_probability=0.72,
+        confidence=0.85,
+        prediction_decision="PREDICT",
+        predicted_class=1,
+    )
+
+    incomplete_audit = PredictionAudit(
+        requester_user_id=researcher.id,
+        requested_record_id=record.id,
+        patient_id=patient.id,
+        http_status=200,
+        prediction_executed=False,
+        admission_decision="REVIEW",
+    )
+
+    db.session.add_all([completed_audit, incomplete_audit])
+    db.session.commit()
+
+    response = client.get(
+        "/api/predictions/my-history",
+        headers=_patient_headers(app, valid_record),
+    )
+
+    assert response.status_code == 200
+
+    data = response.get_json()
+    assert data["count"] == 1
+
+    prediction = data["history"][0]
+
+    assert prediction["model_name"] == "Test Model"
+    assert prediction["estimated_probability"] == 0.72
+    assert prediction["confidence"] == 0.85
+    assert prediction["prediction_decision"] == "PREDICT"
+    assert prediction["predicted_class"] == 1
+
+    assert "patient_id" not in prediction
+    assert "requester_user_id" not in prediction
+    assert "admission_checks" not in prediction
+    assert "failure_reason" not in prediction
+
+
+def test_patient_history_excludes_other_patient_audits(
+    app, client, valid_record
+):
+    from app import db
+
+    record = valid_record["record"]
+
+    other_patient_audit = PredictionAudit(
+        requester_user_id=valid_record["researcher"].id,
+        requested_record_id=record.id,
+        patient_id=valid_record["patient"].id + 10000,
+        http_status=200,
+        prediction_executed=True,
+        model_name="Other Patient Model",
+    )
+
+    db.session.add(other_patient_audit)
+    db.session.commit()
+
+    response = client.get(
+        "/api/predictions/my-history",
+        headers=_patient_headers(app, valid_record),
+    )
+
+    assert response.status_code == 200
+    assert response.get_json()["count"] == 0
+
+
+def test_researcher_cannot_access_patient_prediction_history(
+    client, researcher_headers
+):
+    response = client.get(
+        "/api/predictions/my-history",
+        headers=researcher_headers,
+    )
+
+    assert response.status_code == 403
