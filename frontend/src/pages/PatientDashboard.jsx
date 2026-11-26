@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react'
-import { getMyRecords, getMyConsents } from '../services/patientPortalService'
+import {
+  getMyRecords,
+  getMyConsents,
+  grantConsent,
+  revokeConsent,
+} from '../services/patientPortalService'
 
 function formatDate(value) {
   if (!value) return 'Not available'
@@ -16,11 +21,25 @@ export default function PatientDashboard() {
   const [consents, setConsents] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [consentMessage, setConsentMessage] = useState('')
+  const [researcherEmail, setResearcherEmail] = useState('')
+  const [expiry, setExpiry] = useState('')
+  const [consentLoading, setConsentLoading] = useState(false)
+
+  async function loadDashboard() {
+    const [recordData, consentData] = await Promise.all([
+      getMyRecords(),
+      getMyConsents(),
+    ])
+
+    setRecords(recordData.records || [])
+    setConsents(consentData.consents || [])
+  }
 
   useEffect(() => {
     let active = true
 
-    async function loadDashboard() {
+    async function load() {
       try {
         setLoading(true)
         setError('')
@@ -35,19 +54,70 @@ export default function PatientDashboard() {
         setRecords(recordData.records || [])
         setConsents(consentData.consents || [])
       } catch (err) {
-        if (!active) return
-        setError(err.message || 'Unable to load your healthcare information.')
+        if (active) {
+          setError(err.message || 'Unable to load your healthcare information.')
+        }
       } finally {
         if (active) setLoading(false)
       }
     }
 
-    loadDashboard()
+    load()
 
     return () => {
       active = false
     }
   }, [])
+
+  async function handleGrantConsent(event) {
+    event.preventDefault()
+    setConsentLoading(true)
+    setConsentMessage('')
+    setError('')
+
+    try {
+      const expiresAt = new Date(expiry)
+
+      if (Number.isNaN(expiresAt.getTime()) || expiresAt <= new Date()) {
+        throw new Error('Choose a future expiry date and time.')
+      }
+
+      await grantConsent(
+        researcherEmail.trim(),
+        'diabetes_prediction',
+        expiresAt.toISOString()
+      )
+
+      await loadDashboard()
+      setResearcherEmail('')
+      setExpiry('')
+      setConsentMessage('Consent granted successfully.')
+    } catch (err) {
+      setError(err.message || 'Unable to grant consent.')
+    } finally {
+      setConsentLoading(false)
+    }
+  }
+
+  async function handleRevokeConsent(consentId) {
+    if (!window.confirm('Are you sure you want to revoke this consent?')) {
+      return
+    }
+
+    setConsentLoading(true)
+    setConsentMessage('')
+    setError('')
+
+    try {
+      await revokeConsent(consentId)
+      await loadDashboard()
+      setConsentMessage('Consent revoked successfully.')
+    } catch (err) {
+      setError(err.message || 'Unable to revoke consent.')
+    } finally {
+      setConsentLoading(false)
+    }
+  }
 
   return (
     <main className="dashboard-page">
@@ -59,7 +129,6 @@ export default function PatientDashboard() {
             View your personal clinical records and manage your data-sharing information.
           </p>
         </div>
-
         <span className="role-chip">Patient</span>
       </section>
 
@@ -86,9 +155,15 @@ export default function PatientDashboard() {
       {error && (
         <div className="dashboard-notice" role="alert">
           <div>
-            <h2>Unable to load dashboard</h2>
+            <h2>Request failed</h2>
             <p>{error}</p>
           </div>
+        </div>
+      )}
+
+      {consentMessage && (
+        <div className="dashboard-notice" role="status">
+          <p>{consentMessage}</p>
         </div>
       )}
 
@@ -117,7 +192,6 @@ export default function PatientDashboard() {
                   <th>Clinical Information</th>
                 </tr>
               </thead>
-
               <tbody>
                 {records.map((record, index) => (
                   <tr key={`${record.record_type}-${record.created_at}-${index}`}>
@@ -130,18 +204,14 @@ export default function PatientDashboard() {
                         <details>
                           <summary>View details</summary>
                           <ul>
-                            {Object.entries(record.record_data).map(
-                              ([key, value]) => (
-                                <li key={key}>
-                                  <strong>{key}:</strong> {String(value)}
-                                </li>
-                              )
-                            )}
+                            {Object.entries(record.record_data).map(([key, value]) => (
+                              <li key={key}>
+                                <strong>{key}:</strong> {String(value)}
+                              </li>
+                            ))}
                           </ul>
                         </details>
-                      ) : (
-                        'No details available'
-                      )}
+                      ) : 'No details available'}
                     </td>
                   </tr>
                 ))}
@@ -154,8 +224,54 @@ export default function PatientDashboard() {
       <section className="dashboard-section">
         <div className="section-heading">
           <div>
+            <h2>Grant Researcher Consent</h2>
+            <p>Authorize an active researcher to use your data for a specific purpose.</p>
+          </div>
+        </div>
+
+        <form className="patient-form" onSubmit={handleGrantConsent}>
+          <label htmlFor="researcher-email">Researcher email</label>
+          <input
+            id="researcher-email"
+            type="email"
+            value={researcherEmail}
+            onChange={(event) => setResearcherEmail(event.target.value)}
+            placeholder="researcher@example.com"
+            required
+          />
+
+          <label htmlFor="consent-purpose">Purpose</label>
+          <input
+            id="consent-purpose"
+            value="Diabetes prediction"
+            readOnly
+          />
+
+          <label htmlFor="consent-expiry">Consent expiry</label>
+          <input
+            id="consent-expiry"
+            type="datetime-local"
+            value={expiry}
+            onChange={(event) => setExpiry(event.target.value)}
+            min={new Date(Date.now() + 60000).toISOString().slice(0, 16)}
+            required
+          />
+
+          <button
+            type="submit"
+            className="primary-button"
+            disabled={consentLoading || loading}
+          >
+            {consentLoading ? 'Processing...' : 'Grant Consent'}
+          </button>
+        </form>
+      </section>
+
+      <section className="dashboard-section">
+        <div className="section-heading">
+          <div>
             <h2>Consent & Privacy</h2>
-            <p>Review permissions you have granted to researchers.</p>
+            <p>Review and revoke permissions you have granted to researchers.</p>
           </div>
         </div>
 
@@ -175,9 +291,9 @@ export default function PatientDashboard() {
                   <th>Status</th>
                   <th>Granted At</th>
                   <th>Expires At</th>
+                  <th>Action</th>
                 </tr>
               </thead>
-
               <tbody>
                 {consents.map((consent) => (
                   <tr key={consent.id}>
@@ -186,6 +302,18 @@ export default function PatientDashboard() {
                     <td>{consent.status}</td>
                     <td>{formatDate(consent.granted_at)}</td>
                     <td>{formatDate(consent.expires_at)}</td>
+                    <td>
+                      {consent.status === 'active' ? (
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          onClick={() => handleRevokeConsent(consent.id)}
+                          disabled={consentLoading}
+                        >
+                          Revoke
+                        </button>
+                      ) : 'No action available'}
+                    </td>
                   </tr>
                 ))}
               </tbody>

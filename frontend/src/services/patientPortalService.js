@@ -30,3 +30,19 @@ export async function getMyRecords() {
 export async function getMyConsents() {
   return apiRequest('/api/consents/my')
 }
+export async function grantConsent(researcherEmail, purpose, expiresAt) {
+  return apiRequest('/api/consents/', {
+    method: 'POST',
+    body: JSON.stringify({
+      researcher_email: researcherEmail,
+      purpose,
+      expires_at: expiresAt,
+    }),
+  })
+}
+
+export async function revokeConsent(consentId) {
+  return apiRequest(`/api/consents/${consentId}/revoke`, {
+    method: 'POST',
+  })
+}
