@@ -75,3 +75,64 @@ def test_inactive_consent_verification_fails(
     data = response.get_json()
     assert data["consent_status"] == "inactive"
     assert data["governance_result"] == "FAIL"
+
+def _patient_headers(app, valid_record):
+    from flask_jwt_extended import create_access_token
+
+    with app.app_context():
+        patient_user = valid_record["patient_user"]
+
+        token = create_access_token(
+            identity=str(patient_user.id),
+            additional_claims={"role": "patient"},
+        )
+
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_patient_can_view_own_safe_consent_details(
+    app, client, valid_record
+):
+    headers = _patient_headers(app, valid_record)
+
+    response = client.get(
+        "/api/consents/my",
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+
+    data = response.get_json()
+    assert data["count"] == 1
+
+    consent = data["consents"][0]
+
+    assert consent["researcher_email"] == (
+        valid_record["researcher"].email
+    )
+    assert consent["purpose"] == "diabetes_prediction"
+    assert consent["status"] == "active"
+    assert "expires_at" in consent
+    assert "granted_at" in consent
+
+    assert "patient_id" not in consent
+    assert "grantee_user_id" not in consent
+    assert "granted_by_user_id" not in consent
+
+
+def test_inactive_patient_cannot_view_own_consents(
+    app, client, valid_record
+):
+    from app import db
+
+    valid_record["patient"].is_active = False
+    db.session.commit()
+
+    headers = _patient_headers(app, valid_record)
+
+    response = client.get(
+        "/api/consents/my",
+        headers=headers,
+    )
+
+    assert response.status_code == 404

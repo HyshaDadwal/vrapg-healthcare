@@ -18,6 +18,21 @@ ALLOWED_PURPOSES = {
     "diabetes_prediction"
 }
 
+def _patient_consent_dict(consent):
+    researcher = db.session.get(User, consent.grantee_user_id)
+
+    return {
+        "id": consent.id,
+        "researcher_email": researcher.email if researcher else None,
+        "purpose": consent.purpose,
+        "status": consent.status,
+        "granted_at": consent.granted_at.isoformat(),
+        "expires_at": consent.expires_at.isoformat(),
+        "revoked_at": (
+            consent.revoked_at.isoformat()
+            if consent.revoked_at else None
+        ),
+    }
 
 # PATIENT: Grant consent to a specific researcher.
 @consents_bp.post("/")
@@ -126,12 +141,13 @@ def get_my_consents():
     patient_user_id = int(get_jwt_identity())
 
     patient = Patient.query.filter_by(
-        user_id=patient_user_id
+        user_id=patient_user_id,
+        is_active=True
     ).first()
 
     if not patient:
         return jsonify({
-            "error": "No patient record is linked to this account"
+            "error": "No active patient record is linked to this account"
         }), 404
 
     consents = Consent.query.filter_by(
@@ -140,9 +156,11 @@ def get_my_consents():
 
     return jsonify({
         "count": len(consents),
-        "consents": [consent.to_dict() for consent in consents]
+        "consents": [
+            _patient_consent_dict(consent)
+            for consent in consents
+        ]
     }), 200
-
 
 # PATIENT: Revoke only their own consent.
 @consents_bp.post("/<int:consent_id>/revoke")

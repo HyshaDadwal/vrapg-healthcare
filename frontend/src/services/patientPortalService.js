@@ -1,0 +1,32 @@
+const TOKEN_KEY = 'vrapg_access_token'
+
+async function apiRequest(endpoint, options = {}) {
+  const token = sessionStorage.getItem(TOKEN_KEY)
+
+  const response = await fetch(endpoint, {
+    ...options,
+    headers: {
+      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...options.headers,
+    },
+  })
+
+  const data = await response.json().catch(() => ({}))
+
+  if (!response.ok) {
+    const error = new Error(data.error || 'Something went wrong.')
+    error.status = response.status
+    throw error
+  }
+
+  return data
+}
+
+export async function getMyRecords() {
+  return apiRequest('/api/records/my')
+}
+
+export async function getMyConsents() {
+  return apiRequest('/api/consents/my')
+}
