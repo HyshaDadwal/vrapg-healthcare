@@ -1,0 +1,42 @@
+const TOKEN_KEY = 'vrapg_access_token'
+
+async function apiRequest(endpoint, options = {}) {
+  const token = sessionStorage.getItem(TOKEN_KEY)
+
+  const response = await fetch(endpoint, {
+    ...options,
+    headers: {
+      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...options.headers,
+    },
+  })
+
+  const data = await response.json().catch(() => ({}))
+
+  if (!response.ok) {
+    const error = new Error(data.error || 'Something went wrong.')
+    error.status = response.status
+    throw error
+  }
+
+  return data
+}
+
+export async function getPatients() {
+  return apiRequest('/api/patients/')
+}
+
+export async function createPatient(patientCode) {
+  return apiRequest('/api/patients/', {
+    method: 'POST',
+    body: JSON.stringify({
+      patient_code: patientCode,
+      source: 'synthetic',
+    }),
+  })
+}
+
+export async function getPatientById(patientId) {
+  return apiRequest(`/api/patients/${patientId}`)
+}

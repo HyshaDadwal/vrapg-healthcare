@@ -630,3 +630,146 @@ a {
     padding: 20px;
   }
 }
+/* Day 6 - Patient management */
+
+.patient-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  padding: 22px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+}
+
+.patient-form .primary-button {
+  width: auto;
+  margin-top: 0;
+  flex-shrink: 0;
+}
+
+.patient-form-field {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.patient-form-field label {
+  color: var(--navy);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.patient-form-field input {
+  width: 100%;
+  padding: 12px 13px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--navy);
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.patient-form-field input:focus {
+  border-color: var(--teal);
+}
+
+.patient-form-field small {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.primary-button,
+.secondary-button {
+  padding: 12px 17px;
+  border: 1px solid var(--teal);
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.primary-button {
+  background: var(--teal);
+  color: white;
+}
+
+.secondary-button {
+  background: var(--surface);
+  color: var(--teal);
+}
+
+.primary-button:disabled,
+.secondary-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.patient-empty {
+  padding: 25px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.patient-table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.patient-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.patient-table th,
+.patient-table td {
+  padding: 15px 16px;
+  border-bottom: 1px solid var(--border);
+  color: var(--navy);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.patient-table th {
+  background: #f3f7f8;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.patient-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.patient-table tbody tr:hover {
+  background: #f8fbfc;
+}
+
+@media (max-width: 600px) {
+  .patient-form {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .patient-form .primary-button {
+    width: 100%;
+  }
+
+  .section-heading {
+    align-items: flex-start;
+    gap: 12px;
+  }
+}
