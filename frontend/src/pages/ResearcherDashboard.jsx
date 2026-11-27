@@ -1,3 +1,4 @@
+
 import { useCallback, useEffect, useState } from 'react'
 import {
   createPatient,
@@ -6,6 +7,8 @@ import {
   getRecordBlockchain,
   retryRecordBlockchain,
   verifyRecordBlockchain,
+  runPrediction,
+  getPredictionAudits,
 } from '../services/patientService'
 
 const initialRecord = {
@@ -29,22 +32,56 @@ function formatDate(value) {
   })
 }
 
+function formatDateTime(value) {
+  if (!value) return '—'
+
+  return new Date(value).toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+function formatPercentage(value) {
+  if (value === null || value === undefined) return '—'
+  return `${(Number(value) * 100).toFixed(2)}%`
+}
+
+function getAdmissionDetails(result) {
+  return result?.admission?.admission_decision ||
+    result?.admission_decision ||
+    'Unavailable'
+}
+
 export default function ResearcherDashboard() {
   const [patients, setPatients] = useState([])
   const [patientCode, setPatientCode] = useState('')
   const [selectedPatient, setSelectedPatient] = useState('2')
   const [recordData, setRecordData] = useState(initialRecord)
+
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [recordSubmitting, setRecordSubmitting] = useState(false)
+
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [recordError, setRecordError] = useState('')
   const [recordSuccess, setRecordSuccess] = useState('')
+
   const [blockchainRecords, setBlockchainRecords] = useState({})
   const [lastCreatedRecordId, setLastCreatedRecordId] = useState(null)
   const [blockchainLoading, setBlockchainLoading] = useState(false)
   const [blockchainAction, setBlockchainAction] = useState({})
+
+  const [predictionResult, setPredictionResult] = useState(null)
+  const [predictionLoading, setPredictionLoading] = useState(false)
+  const [predictionError, setPredictionError] = useState('')
+
+  const [predictionAudits, setPredictionAudits] = useState([])
+  const [auditLoading, setAuditLoading] = useState(true)
+  const [auditError, setAuditError] = useState('')
 
   const loadPatients = useCallback(async () => {
     setError('')
@@ -59,9 +96,23 @@ export default function ResearcherDashboard() {
     }
   }, [])
 
+  const loadAudits = useCallback(async () => {
+    setAuditError('')
+
+    try {
+      const data = await getPredictionAudits(50)
+      setPredictionAudits(data.audits || [])
+    } catch (err) {
+      setAuditError(err.message || 'Unable to load prediction audit history.')
+    } finally {
+      setAuditLoading(false)
+    }
+  }, [])
+
   useEffect(() => {
     loadPatients()
-  }, [loadPatients])
+    loadAudits()
+  }, [loadPatients, loadAudits])
 
   const handleSubmit = async (event) => {
     event.preventDefault()
@@ -93,6 +144,8 @@ export default function ResearcherDashboard() {
     event.preventDefault()
     setRecordError('')
     setRecordSuccess('')
+    setPredictionResult(null)
+    setPredictionError('')
 
     if (!selectedPatient) {
       setRecordError('Please select a patient.')
@@ -125,7 +178,6 @@ export default function ResearcherDashboard() {
       )
 
       await loadBlockchainStatus(result.record.id)
-
     } catch (err) {
       setRecordError(err.message || 'Unable to create clinical record.')
     } finally {
@@ -204,6 +256,24 @@ export default function ResearcherDashboard() {
     }
   }
 
+  const handleRunPrediction = async () => {
+    if (!lastCreatedRecordId) return
+
+    setPredictionLoading(true)
+    setPredictionError('')
+    setPredictionResult(null)
+
+    try {
+      const result = await runPrediction(lastCreatedRecordId)
+      setPredictionResult(result)
+    } catch (err) {
+      setPredictionError(err.message || 'Prediction could not be completed.')
+    } finally {
+      setPredictionLoading(false)
+      await loadAudits()
+    }
+  }
+
   return (
     <main className="dashboard-page">
       <section className="dashboard-welcome">
@@ -232,9 +302,9 @@ export default function ResearcherDashboard() {
         </article>
 
         <article className="summary-card">
-          <span className="summary-label">Workspace</span>
-          <strong>Research</strong>
-          <span className="summary-detail">Role-based access</span>
+          <span className="summary-label">Prediction audits</span>
+          <strong>{auditLoading ? '—' : predictionAudits.length}</strong>
+          <span className="summary-detail">Recent researcher requests</span>
         </article>
       </section>
 
@@ -336,6 +406,7 @@ export default function ResearcherDashboard() {
         {recordSuccess && (
           <p className="form-success" role="status">{recordSuccess}</p>
         )}
+
         {lastCreatedRecordId && (
           <div className="dashboard-section">
             <h3>Blockchain management — Record #{lastCreatedRecordId}</h3>
@@ -392,6 +463,199 @@ export default function ResearcherDashboard() {
                 </button>
               )}
             </div>
+          </div>
+        )}
+      </section>
+
+      <section className="dashboard-section">
+        <div className="section-heading">
+          <div>
+            <h2>Diabetes prediction</h2>
+            <p>
+              Run the prediction workflow on the most recently created
+              clinical record.
+            </p>
+          </div>
+        </div>
+
+        {lastCreatedRecordId ? (
+          <>
+            <div className="patient-empty">
+              Selected clinical record: <strong>#{lastCreatedRecordId}</strong>
+              <p>
+                The backend evaluates governance and clinical admission
+                checks before allowing the prediction model to execute.
+              </p>
+
+              <button
+                type="button"
+                className="primary-button"
+                onClick={handleRunPrediction}
+                disabled={predictionLoading}
+              >
+                {predictionLoading ? 'Evaluating and predicting...' : 'Run diabetes prediction'}
+              </button>
+            </div>
+
+            {predictionError && (
+              <p className="form-error" role="alert">{predictionError}</p>
+            )}
+
+            {predictionResult && (
+              <div className="dashboard-section">
+                <h3>Prediction result — Record #{predictionResult.record_id}</h3>
+
+                <p>
+                  Admission decision:{' '}
+                  <strong>{getAdmissionDetails(predictionResult)}</strong>
+                </p>
+
+                {predictionResult.prediction_executed ? (
+                  <>
+                    <p>
+                      Prediction model:{' '}
+                      <strong>{predictionResult.prediction?.model || '—'}</strong>
+                    </p>
+
+                    <p>
+                      Estimated probability:{' '}
+                      <strong>
+                        {formatPercentage(
+                          predictionResult.prediction?.estimated_probability
+                        )}
+                      </strong>
+                    </p>
+
+                    <p>
+                      Model confidence:{' '}
+                      <strong>
+                        {formatPercentage(
+                          predictionResult.prediction?.confidence
+                        )}
+                      </strong>
+                    </p>
+
+                    <p>
+                      Prediction decision:{' '}
+                      <strong>
+                        {predictionResult.prediction?.prediction_decision || '—'}
+                      </strong>
+                    </p>
+
+                    <p>
+                      Predicted class:{' '}
+                      <strong>
+                        {predictionResult.prediction?.predicted_label ||
+                          'No classification issued'}
+                      </strong>
+                    </p>
+
+                    {predictionResult.prediction?.prediction_decision === 'ABSTAIN' && (
+                      <p className="form-error">
+                        The model withheld its classification because
+                        confidence did not meet the required threshold.
+                      </p>
+                    )}
+
+                    <p className="summary-detail">
+                      Classification threshold: 50%. Confidence threshold: 80%.
+                    </p>
+
+                    <p>
+                      {predictionResult.prediction?.disclaimer}
+                    </p>
+                  </>
+                ) : (
+                  <p className="form-error">
+                    Prediction was not executed because the record did not
+                    receive an ADMIT decision. No classification was generated.
+                  </p>
+                )}
+              </div>
+            )}
+          </>
+        ) : (
+          <p className="patient-empty">
+            Create a clinical record first to enable prediction.
+          </p>
+        )}
+
+        <p className="summary-detail">
+          Research prototype using the PIMA benchmark dataset.
+          Results are experimental and are not a clinical diagnosis.
+        </p>
+      </section>
+
+      <section className="dashboard-section">
+        <div className="section-heading">
+          <div>
+            <h2>Prediction audit history</h2>
+            <p>
+              Recent prediction requests submitted by your researcher account.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={loadAudits}
+            disabled={auditLoading}
+          >
+            {auditLoading ? 'Refreshing...' : 'Refresh audits'}
+          </button>
+        </div>
+
+        {auditError && (
+          <p className="form-error" role="alert">{auditError}</p>
+        )}
+
+        {auditLoading ? (
+          <p className="patient-empty">Loading prediction audits...</p>
+        ) : predictionAudits.length === 0 ? (
+          <p className="patient-empty">No prediction audit entries found.</p>
+        ) : (
+          <div className="patient-table-wrapper">
+            <table className="patient-table">
+              <thead>
+                <tr>
+                  <th>Audit ID</th>
+                  <th>Record ID</th>
+                  <th>Requested at</th>
+                  <th>Admission</th>
+                  <th>Executed</th>
+                  <th>Model</th>
+                  <th>Probability</th>
+                  <th>Confidence</th>
+                  <th>Decision</th>
+                  <th>Predicted class</th>
+                  <th>HTTP status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {predictionAudits.map((audit) => (
+                  <tr key={audit.id}>
+                    <td>#{audit.id}</td>
+                    <td>#{audit.requested_record_id}</td>
+                    <td>{formatDateTime(audit.requested_at)}</td>
+                    <td>{audit.admission_decision || '—'}</td>
+                    <td>{audit.prediction_executed ? 'Yes' : 'No'}</td>
+                    <td>{audit.model_name || '—'}</td>
+                    <td>{formatPercentage(audit.estimated_probability)}</td>
+                    <td>{formatPercentage(audit.confidence)}</td>
+                    <td>{audit.prediction_decision || '—'}</td>
+                    <td>
+                      {audit.predicted_class === null ||
+                      audit.predicted_class === undefined
+                        ? '—'
+                        : audit.predicted_class === 1
+                          ? 'Positive'
+                          : 'Negative'}
+                    </td>
+                    <td>{audit.http_status}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
       </section>

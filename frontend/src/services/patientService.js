@@ -69,3 +69,13 @@ export async function verifyRecordBlockchain(recordId) {
     method: 'POST',
   })
 }
+
+export async function runPrediction(recordId) {
+  return apiRequest(`/api/predictions/records/${recordId}`, {
+    method: 'POST',
+  })
+}
+
+export async function getPredictionAudits(limit = 50) {
+  return apiRequest(`/api/predictions/audits?limit=${limit}`)
+}
