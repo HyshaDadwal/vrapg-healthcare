@@ -509,6 +509,25 @@ export default function ResearcherDashboard() {
                   Admission decision:{' '}
                   <strong>{getAdmissionDetails(predictionResult)}</strong>
                 </p>
+                {predictionResult.admission?.checks && (
+                  <div className="dashboard-section">
+                     <h3>Admission check details</h3>
+
+                     {Object.entries(predictionResult.admission.checks).map(
+                       ([checkName, check]) => (
+                         <div key={checkName}>
+                           <p>
+                             <strong>
+                               {checkName.replaceAll('_', ' ').toUpperCase()}:
+                               {' '}{check.status}
+                             </strong>
+                           </p>
+                           <p className="summary-detail">{check.reason}</p>
+                         </div>
+                       )
+                     )}
+                  </div>
+                )}
 
                 {predictionResult.prediction_executed ? (
                   <>

@@ -49,6 +49,7 @@ export async function createClinicalRecord(patientId, recordData) {
       patient_id: Number(patientId),
       record_type: 'diabetes_prediction',
       source: 'synthetic',
+      source_reference: `SYNTHETIC-${crypto.randomUUID()}`,
       record_data: recordData,
     }),
   })
