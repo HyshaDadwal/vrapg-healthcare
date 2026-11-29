@@ -1,19 +1,18 @@
 # AuraHealth (VRAPG Healthcare)
 ### Verified-Record-Aware Prediction Gate & Decentralized Clinical Intelligence Exchange
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Frontend](https://img.shields.io/badge/Frontend-React%2019%20%2B%20Vite-61dafb.svg?logo=react&logoColor=black)](frontend/)
 [![Backend](https://img.shields.io/badge/Backend-Flask%20%2B%20SQLAlchemy-000000.svg?logo=flask&logoColor=white)](backend/)
 [![Blockchain](https://img.shields.io/badge/Ledger-Hyperledger%20Fabric-2F3134.svg?logo=hyperledger&logoColor=white)](blockchain/)
 [![Standards](https://img.shields.io/badge/Clinical%20Standard-HL7%20FHIR%20R4-e06f1f.svg)](fhir/)
 
-**AuraHealth** (formerly VRAPG) is an enterprise-grade research prototype for privacy-preserving, decentralized healthcare data exchange and verifiable disease risk prediction. 
+**AuraHealth** is an enterprise-grade research prototype for privacy-preserving, decentralized healthcare data exchange and verifiable disease risk prediction. 
 
 It introduces a **Verified-Record-Aware Prediction Gate (VRAPG)**: a zero-trust governance layer ensuring that machine learning models execute exclusively on cryptographically anchored clinical records with active, purpose-specific patient consent and strict calibration thresholds.
 
 ---
 
-## 🌟 Key Highlights
+##  Key Highlights
 
 - **AuraHealth UI / UX:** Modern, responsive medical portal with role-differentiated interfaces for **Researchers**, **Patients**, and **Administrators**.
 - **Cryptographic Record Anchoring:** Clinical records are hashed, signed, and anchored to an immutable **Hyperledger Fabric** blockchain ledger with verification proofs.
@@ -24,7 +23,7 @@ It introduces a **Verified-Record-Aware Prediction Gate (VRAPG)**: a zero-trust 
 
 ---
 
-## 🏗️ Architecture Overview
+##  Architecture Overview
 
 ```mermaid
 flowchart TD
@@ -59,7 +58,7 @@ flowchart TD
 
 ---
 
-## 📁 Repository Structure
+##  Repository Structure
 
 ```text
 vrapg-healthcare/
@@ -90,7 +89,7 @@ vrapg-healthcare/
 
 ---
 
-## 🚀 Getting Started
+##  Getting Started
 
 ### Prerequisites
 
@@ -155,7 +154,7 @@ docker-compose up -d
 
 ---
 
-## 🔒 Security & Research Ethics
+##  Security & Research Ethics
 
 - **Synthetic & Benchmark Data:** The default prediction workflows utilize synthetic data and public research benchmarks (PIMA Indians Diabetes Database).
 - **Privacy First:** Real identifiable health data must never be committed to this repository.
