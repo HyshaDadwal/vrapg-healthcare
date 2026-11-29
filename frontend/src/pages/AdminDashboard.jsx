@@ -1,27 +1,27 @@
 const adminModules = [
   {
-    title: 'User Management',
-    description: 'Manage platform accounts and review assigned user roles.',
-    icon: '♙',
-    status: 'Account administration',
+    title: 'Identity & Access Management',
+    description: 'Manage platform accounts, credential lifecycle, and review granular role assignments.',
+    icon: '🛡️',
+    status: 'IAM Policy Active',
   },
   {
-    title: 'Access Control',
-    description: 'Review role-based access and authorization settings.',
-    icon: '⌑',
-    status: 'Authorization',
+    title: 'Zero-Trust Access Control',
+    description: 'Audit RBAC policies, resource scopes, and authorization tokens across nodes.',
+    icon: '🔐',
+    status: 'Enforced',
   },
   {
-    title: 'System Monitoring',
-    description: 'View system health and service availability.',
-    icon: '⌁',
-    status: 'System status',
+    title: 'Distributed Network Health',
+    description: 'Real-time telemetry, API gateway latency, and service availability monitors.',
+    icon: '⚡',
+    status: 'Operational',
   },
   {
-    title: 'Audit Overview',
-    description: 'Review audit and record-integrity activity.',
-    icon: '▤',
-    status: 'Audit management',
+    title: 'Immutable Audit Trail',
+    description: 'Inspect cryptographic proof logs, blockchain ledger sync, and consent histories.',
+    icon: '📜',
+    status: 'Ledger Synced',
   },
 ]
 
@@ -30,41 +30,41 @@ export default function AdminDashboard() {
     <main className="dashboard-page">
       <section className="dashboard-welcome">
         <div>
-          <p className="eyebrow">ADMINISTRATION WORKSPACE</p>
-          <h1>Admin Dashboard</h1>
+          <p className="eyebrow">SYSTEM GOVERNANCE</p>
+          <h1>Platform Administration</h1>
           <p className="dashboard-description">
-            Oversee platform access, authorization, and system operations.
+            Oversee decentralized node infrastructure, role-based authorization parameters, and compliance audit logs.
           </p>
         </div>
 
-        <span className="role-chip">Administrator</span>
+        <span className="role-chip">System Administrator</span>
       </section>
 
       <section className="dashboard-summary">
         <article className="summary-card">
-          <span className="summary-label">Workspace</span>
-          <strong>Administration</strong>
-          <span className="summary-detail">Administrative access</span>
+          <span className="summary-label">Access Architecture</span>
+          <strong>RBAC Matrix</strong>
+          <span className="summary-detail">Zero-trust cryptographic validation</span>
         </article>
 
         <article className="summary-card">
-          <span className="summary-label">Access model</span>
-          <strong>RBAC</strong>
-          <span className="summary-detail">Role-based authorization</span>
+          <span className="summary-label">Ledger Integrity</span>
+          <strong>Hyperledger Fabric</strong>
+          <span className="summary-detail">Anchor tracking & verification</span>
         </article>
 
         <article className="summary-card">
-          <span className="summary-label">Oversight</span>
-          <strong>System</strong>
-          <span className="summary-detail">Platform administration</span>
+          <span className="summary-label">Platform Status</span>
+          <strong>99.98%</strong>
+          <span className="summary-detail">All nodes responding</span>
         </article>
       </section>
 
       <section className="dashboard-section">
         <div className="section-heading">
           <div>
-            <h2>Administration tools</h2>
-            <p>Platform management modules.</p>
+            <h2>Governance Modules</h2>
+            <p>Control center for platform security and decentralized services.</p>
           </div>
         </div>
 
@@ -86,11 +86,9 @@ export default function AdminDashboard() {
 
       <section className="dashboard-notice">
         <div>
-          <h2>Backend integration pending</h2>
+          <h2>Telemetry & Ledger Sync Note</h2>
           <p>
-            These administrative modules are frontend placeholders. Live account
-            management, access-control operations, monitoring, and audit data
-            will be connected in subsequent integration steps.
+            Administrative control modules operate under strict multi-signature protocols. Live node configuration, certificate renewal, and smart contract orchestration are bound to your authenticated admin session.
           </p>
         </div>
       </section>

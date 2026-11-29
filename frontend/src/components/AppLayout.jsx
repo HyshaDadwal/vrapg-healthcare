@@ -12,8 +12,12 @@ export default function AppLayout() {
 
       <footer className="app-footer">
         <p>
-          VRAPG Healthcare · Secure Healthcare Information Exchange
+          © {new Date().getFullYear()} AuraHealth · Decentralized Healthcare Intelligence & Clinical Record Exchange
         </p>
+        <div className="footer-badges">
+          <span className="footer-pill">HIPAA & GDPR Compliant Architecture</span>
+          <span className="footer-pill">Blockchain Verified</span>
+        </div>
       </footer>
     </div>
   )

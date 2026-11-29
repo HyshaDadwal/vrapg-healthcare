@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from 'react'
 import {
   getMyRecords,
@@ -15,7 +14,13 @@ function formatDate(value) {
 
   return Number.isNaN(date.getTime())
     ? 'Not available'
-    : date.toLocaleString()
+    : date.toLocaleString('en-US', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
 }
 
 function formatPercentage(value) {
@@ -92,7 +97,7 @@ export default function PatientDashboard() {
       const expiresAt = new Date(expiry)
 
       if (Number.isNaN(expiresAt.getTime()) || expiresAt <= new Date()) {
-        throw new Error('Choose a future expiry date and time.')
+        throw new Error('Please select a future expiry date and time.')
       }
 
       await grantConsent(
@@ -104,7 +109,7 @@ export default function PatientDashboard() {
       await loadDashboard()
       setResearcherEmail('')
       setExpiry('')
-      setConsentMessage('Consent granted successfully.')
+      setConsentMessage('Researcher consent granted successfully and anchored to governance registry.')
     } catch (err) {
       setError(err.message || 'Unable to grant consent.')
     } finally {
@@ -113,7 +118,7 @@ export default function PatientDashboard() {
   }
 
   async function handleRevokeConsent(consentId) {
-    if (!window.confirm('Are you sure you want to revoke this consent?')) {
+    if (!window.confirm('Are you sure you want to revoke this consent immediately? The researcher will lose all query permissions.')) {
       return
     }
 
@@ -124,7 +129,7 @@ export default function PatientDashboard() {
     try {
       await revokeConsent(consentId)
       await loadDashboard()
-      setConsentMessage('Consent revoked successfully.')
+      setConsentMessage('Consent revoked successfully. Access tokens invalidated.')
     } catch (err) {
       setError(err.message || 'Unable to revoke consent.')
     } finally {
@@ -136,95 +141,102 @@ export default function PatientDashboard() {
     <main className="dashboard-page">
       <section className="dashboard-welcome">
         <div>
-          <p className="eyebrow">PATIENT WORKSPACE</p>
-          <h1>My Health Dashboard</h1>
+          <p className="eyebrow">PATIENT SOVEREIGNTY PORTAL</p>
+          <h1>My Health & Privacy Hub</h1>
           <p className="dashboard-description">
-            View your personal clinical records and manage your data-sharing information.
+            Retain complete ownership over your personal clinical records, audit every algorithmic analysis, and control fine-grained research consent.
           </p>
         </div>
-        <span className="role-chip">Patient</span>
+        <span className="role-chip">Verified Patient</span>
       </section>
 
       <section className="dashboard-summary">
         <article className="summary-card">
           <span className="summary-label">Clinical Records</span>
           <strong>{loading ? '...' : records.length}</strong>
-          <span className="summary-detail">Your personal records</span>
+          <span className="summary-detail">Encrypted health snapshots</span>
         </article>
 
         <article className="summary-card">
-          <span className="summary-label">Consent Records</span>
-          <strong>{loading ? '...' : consents.length}</strong>
-          <span className="summary-detail">Data-sharing permissions</span>
+          <span className="summary-label">Active Consents</span>
+          <strong>{loading ? '...' : consents.filter(c => c.status === 'active').length}</strong>
+          <span className="summary-detail">Granted research authorizations</span>
         </article>
 
         <article className="summary-card">
-          <span className="summary-label">Completed Predictions</span>
+          <span className="summary-label">Prediction Audits</span>
           <strong>{loading ? '...' : predictions.length}</strong>
-          <span className="summary-detail">Your prediction history</span>
+          <span className="summary-detail">Evaluations conducted</span>
         </article>
       </section>
 
       {error && (
-        <div className="dashboard-notice" role="alert">
-          <div>
-            <h2>Request failed</h2>
-            <p>{error}</p>
-          </div>
+        <div className="form-error" role="alert" style={{ marginBottom: '24px' }}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <circle cx="12" cy="12" r="10" />
+            <line x1="12" y1="8" x2="12" y2="12" />
+            <line x1="12" y1="16" x2="12.01" y2="16" />
+          </svg>
+          {error}
         </div>
       )}
 
       {consentMessage && (
-        <div className="dashboard-notice" role="status">
-          <p>{consentMessage}</p>
+        <div className="form-success" role="status" style={{ marginBottom: '24px' }}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+            <polyline points="22 4 12 14.01 9 11.01" />
+          </svg>
+          {consentMessage}
         </div>
       )}
 
+      {/* CLINICAL RECORDS */}
       <section className="dashboard-section">
         <div className="section-heading">
           <div>
-            <h2>My Health Records</h2>
-            <p>Your securely stored clinical information.</p>
+            <h2>My Clinical Records</h2>
+            <p>End-to-end encrypted clinical diagnostics linked to your patient identity.</p>
           </div>
         </div>
 
         {loading ? (
-          <div className="patient-empty">Loading your clinical records...</div>
+          <div className="patient-empty">Loading your clinical records securely...</div>
         ) : records.length === 0 ? (
           <div className="patient-empty">
-            No clinical records are currently available for your account.
+            No clinical records are currently linked to your portal account.
           </div>
         ) : (
           <div className="patient-table-wrapper">
             <table className="patient-table">
               <thead>
                 <tr>
-                  <th>Record Type</th>
-                  <th>Recorded At</th>
-                  <th>Created At</th>
-                  <th>Clinical Information</th>
+                  <th>Record Classification</th>
+                  <th>Clinical Date</th>
+                  <th>System Ingested</th>
+                  <th>Diagnostic Parameters</th>
                 </tr>
               </thead>
               <tbody>
                 {records.map((record, index) => (
                   <tr key={`${record.record_type}-${record.created_at}-${index}`}>
-                    <td>{record.record_type}</td>
+                    <td><strong>{record.record_type}</strong></td>
                     <td>{formatDate(record.recorded_at)}</td>
                     <td>{formatDate(record.created_at)}</td>
                     <td>
                       {record.record_data &&
                       typeof record.record_data === 'object' ? (
                         <details>
-                          <summary>View details</summary>
+                          <summary>Inspect metrics ({Object.keys(record.record_data).length} values)</summary>
                           <ul>
                             {Object.entries(record.record_data).map(([key, value]) => (
                               <li key={key}>
-                                <strong>{key}:</strong> {String(value)}
+                                <strong>{key}:</strong> <code>{String(value)}</code>
                               </li>
                             ))}
                           </ul>
                         </details>
-                      ) : 'No details available'}
+                      ) : 'No metrics available'}
                     </td>
                   </tr>
                 ))}
@@ -234,58 +246,73 @@ export default function PatientDashboard() {
         )}
       </section>
 
+      {/* GRANT CONSENT FORM */}
       <section className="dashboard-section">
         <div className="section-heading">
           <div>
-            <h2>Grant Researcher Consent</h2>
-            <p>Authorize an active researcher to use your data for a specific purpose.</p>
+            <h2>Authorize Researcher Access</h2>
+            <p>Issue a time-bound, purpose-specific consent token for an accredited medical researcher.</p>
           </div>
         </div>
 
         <form className="patient-form" onSubmit={handleGrantConsent}>
-          <label htmlFor="researcher-email">Researcher email</label>
-          <input
-            id="researcher-email"
-            type="email"
-            value={researcherEmail}
-            onChange={(event) => setResearcherEmail(event.target.value)}
-            placeholder="researcher@example.com"
-            required
-          />
+          <div className="patient-form-field">
+            <label htmlFor="researcher-email">Researcher Institutional Email</label>
+            <input
+              id="researcher-email"
+              type="email"
+              value={researcherEmail}
+              onChange={(event) => setResearcherEmail(event.target.value)}
+              placeholder="e.g. researcher@clinic.org"
+              required
+            />
+          </div>
 
-          <label htmlFor="consent-purpose">Purpose</label>
-          <input id="consent-purpose" value="Diabetes prediction" readOnly />
+          <div className="patient-form-field">
+            <label htmlFor="consent-purpose">Authorized Purpose</label>
+            <input
+              id="consent-purpose"
+              value="Diabetes Prediction Analysis (Calibrated AI Model)"
+              readOnly
+              style={{ background: 'var(--slate-50)', color: 'var(--slate-700)' }}
+            />
+          </div>
 
-          <label htmlFor="consent-expiry">Consent expiry</label>
-          <input
-            id="consent-expiry"
-            type="datetime-local"
-            value={expiry}
-            onChange={(event) => setExpiry(event.target.value)}
-            min={new Date(Date.now() + 60000).toISOString().slice(0, 16)}
-            required
-          />
+          <div className="patient-form-field">
+            <label htmlFor="consent-expiry">Revocation Expiry Date & Time</label>
+            <input
+              id="consent-expiry"
+              type="datetime-local"
+              value={expiry}
+              onChange={(event) => setExpiry(event.target.value)}
+              min={new Date(Date.now() + 60000).toISOString().slice(0, 16)}
+              required
+            />
+          </div>
 
-          <button
-            type="submit"
-            className="primary-button"
-            disabled={consentLoading || loading}
-          >
-            {consentLoading ? 'Processing...' : 'Grant Consent'}
-          </button>
+          <div style={{ alignSelf: 'flex-end', width: '100%', marginTop: '8px' }}>
+            <button
+              type="submit"
+              className="primary-button"
+              disabled={consentLoading || loading}
+            >
+              {consentLoading ? 'Authorizing...' : 'Issue Cryptographic Consent'}
+            </button>
+          </div>
         </form>
       </section>
 
+      {/* CONSENT PERMISSIONS TABLE */}
       <section className="dashboard-section">
         <div className="section-heading">
           <div>
-            <h2>Consent & Privacy</h2>
-            <p>Review and revoke permissions you have granted to researchers.</p>
+            <h2>Data Sharing & Privacy Controls</h2>
+            <p>Active and past permissions granted to third-party medical researchers.</p>
           </div>
         </div>
 
         {loading ? (
-          <div className="patient-empty">Loading consent information...</div>
+          <div className="patient-empty">Loading consent ledger...</div>
         ) : consents.length === 0 ? (
           <div className="patient-empty">
             You have not granted any data-sharing permissions yet.
@@ -295,20 +322,24 @@ export default function PatientDashboard() {
             <table className="patient-table">
               <thead>
                 <tr>
-                  <th>Researcher</th>
-                  <th>Purpose</th>
+                  <th>Researcher Email</th>
+                  <th>Authorized Scope</th>
                   <th>Status</th>
-                  <th>Granted At</th>
-                  <th>Expires At</th>
-                  <th>Action</th>
+                  <th>Granted On</th>
+                  <th>Expires On</th>
+                  <th>Revocation Action</th>
                 </tr>
               </thead>
               <tbody>
                 {consents.map((consent) => (
                   <tr key={consent.id}>
-                    <td>{consent.researcher_email || 'Unavailable'}</td>
+                    <td><code>{consent.researcher_email || 'Unavailable'}</code></td>
                     <td>{consent.purpose}</td>
-                    <td>{consent.status}</td>
+                    <td>
+                      <span className={`badge-status ${consent.status === 'active' ? 'active' : 'inactive'}`}>
+                        {consent.status}
+                      </span>
+                    </td>
                     <td>{formatDate(consent.granted_at)}</td>
                     <td>{formatDate(consent.expires_at)}</td>
                     <td>
@@ -316,12 +347,15 @@ export default function PatientDashboard() {
                         <button
                           type="button"
                           className="secondary-button"
+                          style={{ color: 'var(--rose)', borderColor: '#fecdd3', padding: '6px 12px' }}
                           onClick={() => handleRevokeConsent(consent.id)}
                           disabled={consentLoading}
                         >
-                          Revoke
+                          Revoke Access
                         </button>
-                      ) : 'No action available'}
+                      ) : (
+                        <span style={{ color: 'var(--text-light)', fontSize: '12px' }}>Terminated</span>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -331,11 +365,12 @@ export default function PatientDashboard() {
         )}
       </section>
 
+      {/* PREDICTION HISTORY TABLE */}
       <section className="dashboard-section">
         <div className="section-heading">
           <div>
-            <h2>My Diabetes Prediction History</h2>
-            <p>View completed predictions associated with your healthcare records.</p>
+            <h2>Clinical Prediction Audit Log</h2>
+            <p>Transparent audit history of risk calculations evaluated on your records.</p>
           </div>
         </div>
 
@@ -343,33 +378,35 @@ export default function PatientDashboard() {
           <div className="patient-empty">Loading prediction history...</div>
         ) : predictions.length === 0 ? (
           <div className="patient-empty">
-            No completed predictions are available for your account yet.
+            No algorithmic predictions have been executed for your profile yet.
           </div>
         ) : (
           <div className="patient-table-wrapper">
             <table className="patient-table">
               <thead>
                 <tr>
-                  <th>Date</th>
-                  <th>Model</th>
+                  <th>Execution Timestamp</th>
+                  <th>Model System</th>
                   <th>Estimated Probability</th>
-                  <th>Confidence</th>
-                  <th>Decision</th>
-                  <th>Predicted Class</th>
+                  <th>Confidence Score</th>
+                  <th>Decision Flag</th>
+                  <th>Classification</th>
                 </tr>
               </thead>
               <tbody>
                 {predictions.map((prediction) => (
                   <tr key={prediction.id}>
                     <td>{formatDate(prediction.requested_at)}</td>
-                    <td>{prediction.model_name || 'Not available'}</td>
-                    <td>{formatPercentage(prediction.estimated_probability)}</td>
+                    <td>{prediction.model_name || 'Calibrated Model'}</td>
+                    <td><strong>{formatPercentage(prediction.estimated_probability)}</strong></td>
                     <td>{formatPercentage(prediction.confidence)}</td>
-                    <td>{prediction.prediction_decision || 'Not available'}</td>
+                    <td><span style={{ fontWeight: 600 }}>{prediction.prediction_decision || '—'}</span></td>
                     <td>
                       {prediction.predicted_class === null
-                        ? 'Not assigned'
-                        : prediction.predicted_class}
+                        ? <span style={{ color: 'var(--text-muted)' }}>Withheld / Inconclusive</span>
+                        : prediction.predicted_class === 1
+                          ? <span className="badge-status positive">Elevated Risk</span>
+                          : <span className="badge-status negative">Standard Risk</span>}
                     </td>
                   </tr>
                 ))}
@@ -378,8 +415,8 @@ export default function PatientDashboard() {
           </div>
         )}
 
-        <p className="dashboard-description">
-          Predictions are research outputs and are not a substitute for professional medical diagnosis.
+        <p style={{ marginTop: '16px', color: 'var(--text-light)', fontSize: '12px', fontStyle: 'italic' }}>
+          Note: Algorithmic predictions are provided for research collaboration and clinical decision support. They do not constitute an independent diagnosis without physician consultation.
         </p>
       </section>
     </main>

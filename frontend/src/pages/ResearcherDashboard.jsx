@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useState } from 'react'
 import {
   createPatient,
@@ -25,7 +24,7 @@ const initialRecord = {
 function formatDate(value) {
   if (!value) return '—'
 
-  return new Date(value).toLocaleDateString('en-IN', {
+  return new Date(value).toLocaleDateString('en-US', {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
@@ -35,7 +34,7 @@ function formatDate(value) {
 function formatDateTime(value) {
   if (!value) return '—'
 
-  return new Date(value).toLocaleString('en-IN', {
+  return new Date(value).toLocaleString('en-US', {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
@@ -122,7 +121,7 @@ export default function ResearcherDashboard() {
     const normalizedCode = patientCode.trim().toUpperCase()
 
     if (!/^[A-Z0-9_-]{3,64}$/.test(normalizedCode)) {
-      setError('Patient code must contain 3–64 valid characters.')
+      setError('Patient code must contain 3–64 alphanumeric characters, hyphens, or underscores.')
       return
     }
 
@@ -131,7 +130,7 @@ export default function ResearcherDashboard() {
     try {
       await createPatient(normalizedCode)
       setPatientCode('')
-      setSuccess('Synthetic patient registered successfully.')
+      setSuccess('Pseudonymous patient registered successfully in registry.')
       await loadPatients()
     } catch (err) {
       setError(err.message || 'Unable to register patient.')
@@ -148,7 +147,7 @@ export default function ResearcherDashboard() {
     setPredictionError('')
 
     if (!selectedPatient) {
-      setRecordError('Please select a patient.')
+      setRecordError('Please select a patient from the list.')
       return
     }
 
@@ -156,7 +155,7 @@ export default function ResearcherDashboard() {
 
     for (const [key, value] of Object.entries(recordData)) {
       if (value.trim() === '' || !Number.isFinite(Number(value))) {
-        setRecordError(`Please enter a valid number for ${key}.`)
+        setRecordError(`Please enter a valid numeric value for ${key}.`)
         return
       }
 
@@ -174,7 +173,7 @@ export default function ResearcherDashboard() {
       setLastCreatedRecordId(result.record.id)
 
       setRecordSuccess(
-        `Clinical record #${result.record.id} created successfully. Blockchain status: ${result.blockchain.status}.`
+        `Clinical record #${result.record.id} created securely. Blockchain anchor status: ${result.blockchain.status}.`
       )
 
       await loadBlockchainStatus(result.record.id)
@@ -221,9 +220,9 @@ export default function ResearcherDashboard() {
         [recordId]: result.blockchain,
       }))
 
-      setRecordSuccess(`Blockchain anchoring succeeded for record #${recordId}.`)
+      setRecordSuccess(`Blockchain anchoring completed for record #${recordId}.`)
     } catch (err) {
-      setRecordError(err.message || 'Blockchain retry failed.')
+      setRecordError(err.message || 'Blockchain anchoring retry failed.')
       await loadBlockchainStatus(recordId)
     } finally {
       setBlockchainAction((previous) => ({
@@ -244,7 +243,7 @@ export default function ResearcherDashboard() {
     try {
       const result = await verifyRecordBlockchain(recordId)
       setRecordSuccess(
-        `Record #${recordId} verification: ${result.verification_status}.`
+        `Record #${recordId} ledger verification: ${result.verification_status}.`
       )
     } catch (err) {
       setRecordError(err.message || 'Blockchain verification failed.')
@@ -267,7 +266,7 @@ export default function ResearcherDashboard() {
       const result = await runPrediction(lastCreatedRecordId)
       setPredictionResult(result)
     } catch (err) {
-      setPredictionError(err.message || 'Prediction could not be completed.')
+      setPredictionError(err.message || 'Prediction execution encountered an error.')
     } finally {
       setPredictionLoading(false)
       await loadAudits()
@@ -278,53 +277,53 @@ export default function ResearcherDashboard() {
     <main className="dashboard-page">
       <section className="dashboard-welcome">
         <div>
-          <p className="eyebrow">RESEARCHER WORKSPACE</p>
-          <h1>Research Dashboard</h1>
+          <p className="eyebrow">RESEARCH INTELLIGENCE</p>
+          <h1>Clinical Research Dashboard</h1>
           <p className="dashboard-description">
-            Manage authorized healthcare information, patient records,
-            and research tools.
+            Manage pseudonymous patient cohorts, anchor verifiable health records on the blockchain ledger, and run calibrated clinical prediction models with zero-trust governance.
           </p>
         </div>
-        <span className="role-chip">Researcher</span>
+        <span className="role-chip">Verified Researcher</span>
       </section>
 
       <section className="dashboard-summary">
         <article className="summary-card">
-          <span className="summary-label">Total patient records</span>
+          <span className="summary-label">Total Patient Cohort</span>
           <strong>{loading ? '—' : patients.length}</strong>
-          <span className="summary-detail">Registered records</span>
+          <span className="summary-detail">Pseudonymous patient records</span>
         </article>
 
         <article className="summary-card">
-          <span className="summary-label">Active records</span>
+          <span className="summary-label">Active for Studies</span>
           <strong>{loading ? '—' : activePatients.length}</strong>
-          <span className="summary-detail">Currently active</span>
+          <span className="summary-detail">Consent-enabled subjects</span>
         </article>
 
         <article className="summary-card">
-          <span className="summary-label">Prediction audits</span>
+          <span className="summary-label">Prediction Audits</span>
           <strong>{auditLoading ? '—' : predictionAudits.length}</strong>
-          <span className="summary-detail">Recent researcher requests</span>
+          <span className="summary-detail">Verifiable ML evaluations</span>
         </article>
       </section>
 
+      {/* PATIENT REGISTRATION */}
       <section className="dashboard-section">
         <div className="section-heading">
           <div>
-            <h2>Register synthetic patient</h2>
-            <p>Create a pseudonymous patient record for research.</p>
+            <h2>Register Synthetic Patient</h2>
+            <p>Enroll a privacy-preserving pseudonymous patient identifier for research testing.</p>
           </div>
         </div>
 
         <form className="patient-form" onSubmit={handleSubmit}>
           <div className="patient-form-field">
-            <label htmlFor="patientCode">Patient code</label>
+            <label htmlFor="patientCode">Patient Identifier Code</label>
             <input
               id="patientCode"
               type="text"
               value={patientCode}
               onChange={(event) => setPatientCode(event.target.value)}
-              placeholder="Example: SYN_PATIENT_002"
+              placeholder="e.g. SYN_PATIENT_104"
               minLength={3}
               maxLength={64}
               pattern="[A-Za-z0-9_-]{3,64}"
@@ -333,7 +332,7 @@ export default function ResearcherDashboard() {
           </div>
 
           <button className="primary-button" disabled={submitting}>
-            {submitting ? 'Registering...' : 'Register patient'}
+            {submitting ? 'Registering...' : 'Register Patient'}
           </button>
         </form>
 
@@ -341,36 +340,46 @@ export default function ResearcherDashboard() {
         {success && <p className="form-success" role="status">{success}</p>}
       </section>
 
+      {/* CREATE CLINICAL RECORD */}
       <section className="dashboard-section">
         <div className="section-heading">
           <div>
-            <h2>Create synthetic clinical record</h2>
-            <p>
-              Enter illustrative PIMA benchmark features for research testing.
-              These are not real patient measurements.
-            </p>
+            <h2>Generate Clinical Record</h2>
+            <p>Input calibrated diagnostic indicators (PIMA benchmark suite) to store and anchor securely.</p>
           </div>
         </div>
 
-        <form className="patient-form" onSubmit={handleRecordSubmit}>
-          <div className="patient-form-field">
-            <label htmlFor="recordPatient">Patient</label>
+        <form onSubmit={handleRecordSubmit}>
+          <div style={{ marginBottom: '20px' }}>
+            <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: 'var(--slate-700)', textTransform: 'uppercase', marginBottom: '8px' }} htmlFor="recordPatient">
+              Select Patient Cohort Subject
+            </label>
             <select
               id="recordPatient"
               value={selectedPatient}
               onChange={(event) => setSelectedPatient(event.target.value)}
               required
+              style={{
+                width: '100%',
+                padding: '11px 14px',
+                borderRadius: 'var(--radius-sm)',
+                border: '1px solid var(--border-light)',
+                background: 'white',
+                color: 'var(--slate-900)',
+                fontSize: '14px',
+                fontWeight: 500,
+              }}
             >
-              <option value="">Select patient</option>
+              <option value="">-- Choose a patient --</option>
               {activePatients.map((patient) => (
                 <option key={patient.id} value={patient.id}>
-                  {patient.patient_code} (ID: {patient.id})
+                  {patient.patient_code} (ID: #{patient.id})
                 </option>
               ))}
             </select>
           </div>
 
-          <div className="dashboard-grid">
+          <div className="dashboard-grid" style={{ marginBottom: '20px' }}>
             {Object.entries(recordData).map(([key, value]) => (
               <div className="patient-form-field" key={key}>
                 <label htmlFor={`feature-${key}`}>{key}</label>
@@ -396,43 +405,57 @@ export default function ResearcherDashboard() {
             className="primary-button"
             disabled={recordSubmitting || loading || activePatients.length === 0}
           >
-            {recordSubmitting ? 'Creating record...' : 'Create clinical record'}
+            {recordSubmitting ? 'Securing & Anchoring Record...' : 'Create & Anchor Clinical Record'}
           </button>
         </form>
 
         {recordError && (
-          <p className="form-error" role="alert">{recordError}</p>
+          <p className="form-error" role="alert" style={{ marginTop: '16px' }}>{recordError}</p>
         )}
         {recordSuccess && (
-          <p className="form-success" role="status">{recordSuccess}</p>
+          <p className="form-success" role="status" style={{ marginTop: '16px' }}>{recordSuccess}</p>
         )}
 
+        {/* BLOCKCHAIN MANAGEMENT */}
         {lastCreatedRecordId && (
-          <div className="dashboard-section">
-            <h3>Blockchain management — Record #{lastCreatedRecordId}</h3>
+          <div style={{ marginTop: '24px', padding: '20px', background: 'var(--slate-50)', borderRadius: 'var(--radius-md)', border: '1px solid var(--slate-200)' }}>
+            <h3 style={{ margin: '0 0 12px', fontSize: '15px', color: 'var(--slate-900)' }}>
+              Blockchain Anchor Status · Record #{lastCreatedRecordId}
+            </h3>
 
-            <p>
-              Status:{' '}
-              <strong>
-                {blockchainRecords[lastCreatedRecordId]?.status || 'Loading...'}
-              </strong>
-            </p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '20px', marginBottom: '16px', fontSize: '13px' }}>
+              <div>
+                <span style={{ color: 'var(--text-muted)' }}>Status: </span>
+                <strong style={{
+                  padding: '2px 8px',
+                  borderRadius: 'var(--radius-full)',
+                  background: blockchainRecords[lastCreatedRecordId]?.status === 'anchored' ? 'var(--emerald-light)' : 'var(--amber-light)',
+                  color: blockchainRecords[lastCreatedRecordId]?.status === 'anchored' ? 'var(--emerald)' : 'var(--amber)',
+                  textTransform: 'uppercase',
+                  fontSize: '11px',
+                }}>
+                  {blockchainRecords[lastCreatedRecordId]?.status || 'Querying...'}
+                </strong>
+              </div>
 
-            {blockchainRecords[lastCreatedRecordId]?.transaction_id && (
-              <p>
-                Transaction ID:{' '}
-                {blockchainRecords[lastCreatedRecordId].transaction_id}
-              </p>
-            )}
+              {blockchainRecords[lastCreatedRecordId]?.transaction_id && (
+                <div>
+                  <span style={{ color: 'var(--text-muted)' }}>TxID: </span>
+                  <code style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', background: 'white', padding: '2px 6px', borderRadius: '4px', border: '1px solid var(--border-light)' }}>
+                    {blockchainRecords[lastCreatedRecordId].transaction_id}
+                  </code>
+                </div>
+              )}
+            </div>
 
-            <div className="patient-form">
+            <div style={{ display: 'flex', gap: '10px' }}>
               <button
                 type="button"
                 className="secondary-button"
                 onClick={() => loadBlockchainStatus(lastCreatedRecordId)}
                 disabled={blockchainLoading}
               >
-                Refresh status
+                Refresh Anchor
               </button>
 
               {['failed', 'pending'].includes(
@@ -446,7 +469,7 @@ export default function ResearcherDashboard() {
                 >
                   {blockchainAction[lastCreatedRecordId] === 'retrying'
                     ? 'Retrying...'
-                    : 'Retry anchoring'}
+                    : 'Retry Anchoring'}
                 </button>
               )}
 
@@ -458,8 +481,8 @@ export default function ResearcherDashboard() {
                   disabled={!!blockchainAction[lastCreatedRecordId]}
                 >
                   {blockchainAction[lastCreatedRecordId] === 'verifying'
-                    ? 'Verifying...'
-                    : 'Verify on blockchain'}
+                    ? 'Verifying Ledger...'
+                    : 'Verify Proof on Ledger'}
                 </button>
               )}
             </div>
@@ -467,24 +490,23 @@ export default function ResearcherDashboard() {
         )}
       </section>
 
+      {/* PREDICTION SECTION */}
       <section className="dashboard-section">
         <div className="section-heading">
           <div>
-            <h2>Diabetes prediction</h2>
-            <p>
-              Run the prediction workflow on the most recently created
-              clinical record.
-            </p>
+            <h2>Clinical Risk Prediction Workflow</h2>
+            <p>Deploy calibrated AI model against the anchored record under patient consent controls.</p>
           </div>
         </div>
 
         {lastCreatedRecordId ? (
-          <>
-            <div className="patient-empty">
-              Selected clinical record: <strong>#{lastCreatedRecordId}</strong>
-              <p>
-                The backend evaluates governance and clinical admission
-                checks before allowing the prediction model to execute.
+          <div>
+            <div className="patient-empty" style={{ background: 'var(--primary-subtle)', borderColor: 'var(--primary-border)' }}>
+              <p style={{ margin: '0 0 12px', color: 'var(--slate-800)', fontWeight: 600 }}>
+                Selected Target Record: <span style={{ color: 'var(--primary)', fontWeight: 800 }}>#{lastCreatedRecordId}</span>
+              </p>
+              <p style={{ maxWidth: '600px', margin: '0 auto 16px', color: 'var(--text-muted)', fontSize: '13px' }}>
+                Automated multi-point admission validation checks cryptographic signatures, researcher consent tokens, and feature range validity prior to executing the inference engine.
               </p>
 
               <button
@@ -493,125 +515,100 @@ export default function ResearcherDashboard() {
                 onClick={handleRunPrediction}
                 disabled={predictionLoading}
               >
-                {predictionLoading ? 'Evaluating and predicting...' : 'Run diabetes prediction'}
+                {predictionLoading ? 'Evaluating Governance & Model...' : 'Execute Calibrated Prediction'}
               </button>
             </div>
 
             {predictionError && (
-              <p className="form-error" role="alert">{predictionError}</p>
+              <p className="form-error" role="alert" style={{ marginTop: '16px' }}>{predictionError}</p>
             )}
 
             {predictionResult && (
-              <div className="dashboard-section">
-                <h3>Prediction result — Record #{predictionResult.record_id}</h3>
+              <div style={{ marginTop: '24px', padding: '24px', background: 'white', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-light)', boxShadow: 'var(--shadow-sm)' }}>
+                <h3 style={{ margin: '0 0 16px', color: 'var(--slate-900)', fontSize: '16px' }}>
+                  Inference Evaluation Summary · Record #{predictionResult.record_id}
+                </h3>
 
-                <p>
-                  Admission decision:{' '}
-                  <strong>{getAdmissionDetails(predictionResult)}</strong>
-                </p>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px', marginBottom: '20px' }}>
+                  <div style={{ padding: '14px', background: 'var(--slate-50)', borderRadius: 'var(--radius-sm)' }}>
+                    <span style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 600 }}>Admission Status</span>
+                    <p style={{ margin: '6px 0 0', fontSize: '16px', fontWeight: 800, color: 'var(--slate-900)' }}>
+                      {getAdmissionDetails(predictionResult)}
+                    </p>
+                  </div>
+
+                  {predictionResult.prediction_executed && (
+                    <>
+                      <div style={{ padding: '14px', background: 'var(--slate-50)', borderRadius: 'var(--radius-sm)' }}>
+                        <span style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 600 }}>Estimated Probability</span>
+                        <p style={{ margin: '6px 0 0', fontSize: '16px', fontWeight: 800, color: 'var(--primary)' }}>
+                          {formatPercentage(predictionResult.prediction?.estimated_probability)}
+                        </p>
+                      </div>
+
+                      <div style={{ padding: '14px', background: 'var(--slate-50)', borderRadius: 'var(--radius-sm)' }}>
+                        <span style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 600 }}>Confidence Score</span>
+                        <p style={{ margin: '6px 0 0', fontSize: '16px', fontWeight: 800, color: 'var(--accent)' }}>
+                          {formatPercentage(predictionResult.prediction?.confidence)}
+                        </p>
+                      </div>
+
+                      <div style={{ padding: '14px', background: 'var(--slate-50)', borderRadius: 'var(--radius-sm)' }}>
+                        <span style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 600 }}>Model Decision</span>
+                        <p style={{ margin: '6px 0 0', fontSize: '16px', fontWeight: 800, color: 'var(--slate-900)' }}>
+                          {predictionResult.prediction?.prediction_decision || '—'}
+                        </p>
+                      </div>
+                    </>
+                  )}
+                </div>
+
                 {predictionResult.admission?.checks && (
-                  <div className="dashboard-section">
-                     <h3>Admission check details</h3>
-
-                     {Object.entries(predictionResult.admission.checks).map(
-                       ([checkName, check]) => (
-                         <div key={checkName}>
-                           <p>
-                             <strong>
-                               {checkName.replaceAll('_', ' ').toUpperCase()}:
-                               {' '}{check.status}
-                             </strong>
-                           </p>
-                           <p className="summary-detail">{check.reason}</p>
-                         </div>
-                       )
-                     )}
+                  <div style={{ marginBottom: '20px', padding: '16px', background: 'var(--slate-50)', borderRadius: 'var(--radius-sm)' }}>
+                    <h4 style={{ margin: '0 0 10px', fontSize: '13px', textTransform: 'uppercase', color: 'var(--slate-700)' }}>Governance Checks</h4>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
+                      {Object.entries(predictionResult.admission.checks).map(([checkName, check]) => (
+                        <div key={checkName} style={{ fontSize: '12px' }}>
+                          <span style={{ fontWeight: 700, color: 'var(--slate-800)' }}>
+                            {checkName.replaceAll('_', ' ').toUpperCase()}:{' '}
+                          </span>
+                          <span style={{ color: check.status === 'PASS' ? 'var(--emerald)' : 'var(--amber)', fontWeight: 600 }}>
+                            {check.status}
+                          </span>
+                          <p style={{ margin: '2px 0 0', color: 'var(--text-muted)', fontSize: '11px' }}>{check.reason}</p>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
 
-                {predictionResult.prediction_executed ? (
-                  <>
-                    <p>
-                      Prediction model:{' '}
-                      <strong>{predictionResult.prediction?.model || '—'}</strong>
-                    </p>
-
-                    <p>
-                      Estimated probability:{' '}
-                      <strong>
-                        {formatPercentage(
-                          predictionResult.prediction?.estimated_probability
-                        )}
-                      </strong>
-                    </p>
-
-                    <p>
-                      Model confidence:{' '}
-                      <strong>
-                        {formatPercentage(
-                          predictionResult.prediction?.confidence
-                        )}
-                      </strong>
-                    </p>
-
-                    <p>
-                      Prediction decision:{' '}
-                      <strong>
-                        {predictionResult.prediction?.prediction_decision || '—'}
-                      </strong>
-                    </p>
-
-                    <p>
-                      Predicted class:{' '}
-                      <strong>
-                        {predictionResult.prediction?.predicted_label ||
-                          'No classification issued'}
-                      </strong>
-                    </p>
-
-                    {predictionResult.prediction?.prediction_decision === 'ABSTAIN' && (
-                      <p className="form-error">
-                        The model withheld its classification because
-                        confidence did not meet the required threshold.
-                      </p>
-                    )}
-
-                    <p className="summary-detail">
-                      Classification threshold: 50%. Confidence threshold: 80%.
-                    </p>
-
-                    <p>
-                      {predictionResult.prediction?.disclaimer}
-                    </p>
-                  </>
-                ) : (
+                {!predictionResult.prediction_executed && (
                   <p className="form-error">
-                    Prediction was not executed because the record did not
-                    receive an ADMIT decision. No classification was generated.
+                    Inference was halted by admission protocol because prerequisites were not met. No clinical risk prediction generated.
+                  </p>
+                )}
+
+                {predictionResult.prediction?.disclaimer && (
+                  <p style={{ margin: '14px 0 0', fontSize: '11px', color: 'var(--text-light)', fontStyle: 'italic' }}>
+                    {predictionResult.prediction.disclaimer}
                   </p>
                 )}
               </div>
             )}
-          </>
+          </div>
         ) : (
           <p className="patient-empty">
-            Create a clinical record first to enable prediction.
+            Generate or select a clinical record first to initiate automated prediction evaluation.
           </p>
         )}
-
-        <p className="summary-detail">
-          Research prototype using the PIMA benchmark dataset.
-          Results are experimental and are not a clinical diagnosis.
-        </p>
       </section>
 
+      {/* AUDIT LOG TABLE */}
       <section className="dashboard-section">
         <div className="section-heading">
           <div>
-            <h2>Prediction audit history</h2>
-            <p>
-              Recent prediction requests submitted by your researcher account.
-            </p>
+            <h2>Prediction Audit Log</h2>
+            <p>Immutable verifiable log of clinical inference executions performed under your account.</p>
           </div>
 
           <button
@@ -620,7 +617,7 @@ export default function ResearcherDashboard() {
             onClick={loadAudits}
             disabled={auditLoading}
           >
-            {auditLoading ? 'Refreshing...' : 'Refresh audits'}
+            {auditLoading ? 'Refreshing...' : 'Refresh Audits'}
           </button>
         </div>
 
@@ -629,48 +626,54 @@ export default function ResearcherDashboard() {
         )}
 
         {auditLoading ? (
-          <p className="patient-empty">Loading prediction audits...</p>
+          <p className="patient-empty">Loading audit records...</p>
         ) : predictionAudits.length === 0 ? (
-          <p className="patient-empty">No prediction audit entries found.</p>
+          <p className="patient-empty">No prediction audit entries logged for this account.</p>
         ) : (
           <div className="patient-table-wrapper">
             <table className="patient-table">
               <thead>
                 <tr>
                   <th>Audit ID</th>
-                  <th>Record ID</th>
-                  <th>Requested at</th>
+                  <th>Record Ref</th>
+                  <th>Timestamp</th>
                   <th>Admission</th>
                   <th>Executed</th>
-                  <th>Model</th>
+                  <th>Model Architecture</th>
                   <th>Probability</th>
                   <th>Confidence</th>
                   <th>Decision</th>
-                  <th>Predicted class</th>
-                  <th>HTTP status</th>
+                  <th>Class Result</th>
+                  <th>Status Code</th>
                 </tr>
               </thead>
               <tbody>
                 {predictionAudits.map((audit) => (
                   <tr key={audit.id}>
-                    <td>#{audit.id}</td>
+                    <td><strong>#{audit.id}</strong></td>
                     <td>#{audit.requested_record_id}</td>
                     <td>{formatDateTime(audit.requested_at)}</td>
-                    <td>{audit.admission_decision || '—'}</td>
+                    <td>
+                      <span className={`badge-status ${audit.admission_decision === 'ADMIT' ? 'active' : 'inactive'}`}>
+                        {audit.admission_decision || '—'}
+                      </span>
+                    </td>
                     <td>{audit.prediction_executed ? 'Yes' : 'No'}</td>
                     <td>{audit.model_name || '—'}</td>
-                    <td>{formatPercentage(audit.estimated_probability)}</td>
+                    <td><strong>{formatPercentage(audit.estimated_probability)}</strong></td>
                     <td>{formatPercentage(audit.confidence)}</td>
-                    <td>{audit.prediction_decision || '—'}</td>
                     <td>
-                      {audit.predicted_class === null ||
-                      audit.predicted_class === undefined
+                      <span style={{ fontWeight: 600 }}>{audit.prediction_decision || '—'}</span>
+                    </td>
+                    <td>
+                      {audit.predicted_class === null || audit.predicted_class === undefined
                         ? '—'
                         : audit.predicted_class === 1
-                          ? 'Positive'
-                          : 'Negative'}
+                          ? <span className="badge-status positive">Positive</span>
+                          : <span className="badge-status negative">Negative</span>
+                      }
                     </td>
-                    <td>{audit.http_status}</td>
+                    <td><code style={{ fontSize: '11px' }}>{audit.http_status}</code></td>
                   </tr>
                 ))}
               </tbody>
@@ -679,11 +682,12 @@ export default function ResearcherDashboard() {
         )}
       </section>
 
+      {/* REGISTERED PATIENTS TABLE */}
       <section className="dashboard-section">
         <div className="section-heading">
           <div>
-            <h2>Patient records</h2>
-            <p>Registered pseudonymous healthcare records.</p>
+            <h2>Registered Patient Cohorts</h2>
+            <p>Active pseudonymous patient cohort entries available for clinical studies.</p>
           </div>
 
           <button
@@ -697,33 +701,35 @@ export default function ResearcherDashboard() {
         </div>
 
         {loading ? (
-          <p className="patient-empty">Loading patient records...</p>
+          <p className="patient-empty">Loading patient registry...</p>
         ) : patients.length === 0 ? (
-          <p className="patient-empty">No patient records found.</p>
+          <p className="patient-empty">No patient cohort records found.</p>
         ) : (
           <div className="patient-table-wrapper">
             <table className="patient-table">
               <thead>
                 <tr>
-                  <th>Record ID</th>
-                  <th>Patient code</th>
-                  <th>Source</th>
-                  <th>Account</th>
-                  <th>Registered</th>
+                  <th>ID</th>
+                  <th>Patient Code</th>
+                  <th>Data Source</th>
+                  <th>Portal Account</th>
+                  <th>Enrolled Date</th>
                   <th>Status</th>
                 </tr>
               </thead>
               <tbody>
                 {patients.map((patient) => (
                   <tr key={patient.id}>
-                    <td>#{patient.id}</td>
-                    <td>{patient.patient_code}</td>
+                    <td><strong>#{patient.id}</strong></td>
+                    <td><code>{patient.patient_code}</code></td>
                     <td>{patient.source}</td>
-                    <td>
-                      {patient.has_patient_account ? 'Linked' : 'Not linked'}
-                    </td>
+                    <td>{patient.has_patient_account ? 'Linked' : 'Unlinked'}</td>
                     <td>{formatDate(patient.created_at)}</td>
-                    <td>{patient.is_active ? 'Active' : 'Inactive'}</td>
+                    <td>
+                      <span className={`badge-status ${patient.is_active ? 'active' : 'inactive'}`}>
+                        {patient.is_active ? 'Active' : 'Inactive'}
+                      </span>
+                    </td>
                   </tr>
                 ))}
               </tbody>
